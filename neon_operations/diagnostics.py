@@ -18,7 +18,7 @@ import time
 import traceback
 from . import db
 
-VERSION = '0.2.5'
+VERSION = '0.2.6'
 MAX_SECONDS = 900
 MAX_REQUESTS = 100
 MAX_EVENTS = 300
@@ -289,7 +289,7 @@ def end(cap, item):
 # Browser events are schema-restricted: only known UI actions, routes and numeric timings.
 UI_ACTIONS = frozenset('click change submit view function api_start api_end api_failed js_error rejection start finish'.split())
 UI_FUNCTIONS = frozenset('load render renderView indexState editForm detail showModal bindImport editUser'.split())
-UI_FIELDS = frozenset('name class_name parent contact notes season_id code weekday time level classes price capacity active student_id group_id start end enrollment_id date coverage_mode period_start period_end modules lessons amount method void reason status email role enabled'.split())
+UI_FIELDS = frozenset('name class_name parent contact notes season_id code weekday time level classes price capacity active student_id group_id start end enrollment_id date coverage_mode period_start period_end modules lessons amount method void reason status email first_name last_name role enabled'.split())
 UI_TARGETS = frozenset('dashboard students groups enrollments payments debts pauses calendar attendance exceptions seasons audit users help imports diagnostics nav edit detail grid gapPayment gapPause pause payment enroll att history close useredit audit refresh search season group form submit control importFiles importValidate importApply importClear deleteRecord logout'.split())
 
 def browser_events(raw):
@@ -361,9 +361,9 @@ def discard(ident):
 
 
 def reports(c, user):
-    return [dict(r) for r in c.execute('''SELECT r.id,r.created,r.started,r.role,r.duration_ms,r.request_count,r.error_count,r.browser_event_count,r.client_error_count,r.version,r.truncated,length(r.body) AS bytes,u.email AS reporter,
+    return [dict(r) for r in c.execute('''SELECT r.id,r.created,r.started,r.role,r.duration_ms,r.request_count,r.error_count,r.browser_event_count,r.client_error_count,r.version,r.truncated,length(r.body) AS bytes,u.display_name AS reporter,
         EXISTS(SELECT 1 FROM diagnostic_receipts a WHERE a.report_id=r.id AND a.user_id=?) AS acknowledged
-        FROM diagnostic_reports r JOIN users u ON u.id=r.actor ORDER BY r.created DESC,r.id DESC''',(user['id'],))]
+        FROM diagnostic_reports r JOIN user_directory u ON u.id=r.actor ORDER BY r.created DESC,r.id DESC''',(user['id'],))]
 
 
 

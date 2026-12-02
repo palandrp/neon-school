@@ -6,4 +6,5 @@
 !static/*.html
 !static/*.js
 !static/*.css
+!static/*.svg
 !Dockerfile

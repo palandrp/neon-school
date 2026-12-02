@@ -11,7 +11,7 @@ No JS framework, package manager or frontend build. `index.html` loads `guide.js
 - Register label, navigation entry, view renderer and relevant scope. `columns` and `refs` describe form metadata and relationships. Match `pool.FIELDS` and use server-returned `state.write` for editing controls.
 - Shared helpers construct tables, cards, badges, action buttons and links; data attributes are dispatched by delegated click handlers. Render dynamic text via `esc`/`attr`; table helpers accept HTML fragments, so escape values before passing them in. Avoid interpolating untrusted values into styles, handlers or raw HTML. CSP allows same-origin assets only, no inline scripts.
 - `editForm` builds forms, applies presets (e.g. exact unpaid date bounds), keeps request ID for retry, supplies revision and sends via `api`. The `saving` guard prevents navigation/dismissal while writing. A failure must display a useful message without silently changing stored state. Payment preview uses the same calendar-month rule as server; server validates and recomputes independently. Account changes use a separate form and route.
-- `calendar(false)` shows coverage; `calendar(true)` shows actual attendance. Instructor schedule must not expose billing state. Respect server redaction; do not reconstruct suppressed fields client-side.
+- `calendar(false)` shows coverage; `calendar(true)` shows actual attendance. Instructor schedule must not expose billing state. Server redaction is authoritative.
 - `bindImport` keeps selected bytes in memory, invalidates preview on change, locks controls during upload, and sends token with same files on apply. `importReport` maps aggregate counts and warning keys. No file persistence in localStorage.
 
 ## Contextual guidance contract
@@ -24,8 +24,10 @@ For each new workflow add only non-obvious field tips (meaning, dependency, cons
 
 ## Performance and boundaries
 
-Lookup Maps avoid repeated ID scans; browser still downloads and renders a full role-filtered module snapshot. Do not infer unlimited scalability from indexing. For larger deployments add server pagination and bounded module queries before introducing new client caches. Keep visual style consistent using existing tokens and status classes; status meanings must stay consistent across calendars, debt cards and guide. Test accessibility and visual appearance in a real target browser; DOM smoke tests alone do not replace acceptance testing.
+Lookup Maps avoid repeated ID scans; browser still downloads and renders a full role-filtered module snapshot. Indexing reduces lookup complexity but does not bound snapshot size. For larger deployments add server pagination and bounded module queries before introducing new client caches. Keep visual style consistent using existing tokens and status classes; status meanings must stay consistent across calendars, debt cards and guide. Test accessibility and visual appearance in a real target browser; DOM smoke tests alone do not replace acceptance testing.
 
 ## Diagnostic controls
 
 `DIAGNOSTICS` is loaded before `app.js`. The common API client calls `before(path,opt)` and `after(observation,response)`; selected UI functions emit `call(name)`, and view changes emit `view()`. Shell and dialogs render `controls()` and call `update()` after DOM replacement. All authenticated roles can submit; only admin navigation exposes the reports panel. Polling checks the current administrator’s unread metadata every 10 seconds. Do not log DOM text, field values, arbitrary event objects or query strings. See [diagnostics](diagnostics.md) for the report schema and extension contract.
+
+Monetary values use the shared `money()` formatter (`25,000֏`, no intervening space); amounts remain numeric AMD in storage and API contracts. The session and directory expose administrator-managed display names, with email fallback.

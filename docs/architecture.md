@@ -50,7 +50,7 @@ One Python 3.13 process serves static HTML/CSS/JS and JSON using `ThreadingHTTPS
 2. Protected routes resolve a session against current enabled account and mode. Writes check CSRF and role inside the transaction.
 3. `/api/record` validates record identity, revision and allowed table, handles replay, then calls `pool.validate` and `db.save`/`delete`. Schedule mutations also call `check_attendance` and `check_payment_coverage` before commit.
 4. `db.transaction(write=True)` uses `BEGIN IMMEDIATE`; rollback includes audit and request-id records. Reads use a single transaction for a coherent view. `db.save` is a persistence primitive, **not** a validator or access controller.
-5. `pool.snapshot` loads records, computes schedule and financial state, removes restricted data, then returns a projection. The HTTP layer adds role and writable tables. Do not return an admin snapshot to arbitrary roles.
+5. `pool.snapshot` loads records, computes schedule and financial state, removes restricted data, then returns a projection. The HTTP layer adds role and writable tables. Snapshots are role-filtered on the server.
 6. Frontend reloads state after successful writes, rebuilding lookup maps; no browser-side database or authoritative financial calculation.
 
 ## Adding a module
@@ -62,7 +62,7 @@ The following is an extension checklist, not an existing plugin framework. The c
 - Add routes or dispatch registrations; preserve transaction, CSRF, revision and retry contracts. Restrict SQL identifiers to trusted registry keys.
 - Create a workbook-specific adapter for the entire linked workbook. Define stable source identity, input schema, reconciliation, preview and apply. Extend `import_ui` and import UI dispatch explicitly; current browser import is swimming-only.
 - Extend page registry, editor metadata, navigation and contextual help. Add field and role guidance, empty states, task recipes, and tests as part of the same feature.
-- Add synthetic domain, HTTP and import tests, plus role and browser checks. Update the relevant docs. For pre-release schema changes use a fresh development volume, never assume old data is compatible.
+- Add synthetic domain, HTTP and import tests, plus role and browser checks. Update the relevant docs. Use disposable development volumes for incompatible schema changes; deployed data requires an explicit compatible upgrade.
 
 ## Current boundaries
 

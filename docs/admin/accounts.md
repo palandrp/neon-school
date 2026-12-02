@@ -4,14 +4,14 @@
 
 ## 1. Authorize a new employee
 
-There is no public registration form. The employee already needs an individual Gmail or managed Google Workspace account. Do not share accounts or ask for their Google password. Confirm the exact primary sign-in email with the employee through a trusted channel; an alias or forwarding address may differ from Google's returned identity.
+There is no public registration form. The employee already needs an individual Gmail or managed Google Workspace account. Confirm the exact primary sign-in email with the employee through a trusted channel; an alias or forwarding address may differ from Google's returned identity.
 
 1. Sign into the application as Admin (locally before publication, or through Google after publication).
 2. Open **Access control → Allow Google account**.
-3. Enter the employee's Google email, select the appropriate role, leave **Enabled = Yes**, and click **Save access**.
-4. Confirm the row shows the correct email, role, **ENABLED**, and **NOT LINKED** for a new identity.
+3. Enter the employee's Google email, first name and last name, select the appropriate role, leave **Enabled = Yes**, and click **Save access**.
+4. Confirm the row shows the correct name, email, role, **ENABLED**, and **NOT LINKED** for a new identity.
 5. If required by your Google project's audience or Workspace policy, authorize that account at the provider too. Adding an account at Google alone never creates an application account.
-6. Send the exact public HTTPS origin through an approved communication channel. Do not send credentials. Employees do not install Tailscale or receive an OAuth client secret.
+6. Send the exact public HTTPS origin through an approved communication channel. Employees do not install Tailscale or receive an OAuth client secret.
 
 ### Message to send to an employee
 
@@ -29,17 +29,17 @@ After the first successful Google sign-in, refresh Access control. The row shoul
 | Instructor | View roster/schedule and mark attendance | All groups, not contacts, notes or billing |
 | Viewer | Read-only review | Includes contacts and finances; not anonymized |
 
-Use the generated matrix in **Help & permissions** for individual operations. All roles may submit problem reports, but only Admin may view, download, acknowledge or delete them. Roles are global, not scoped to specific students or teaching groups. Do not give external guests Viewer access to private production data merely because it is read-only.
+Use the generated matrix in **Help & permissions** for individual operations. All roles may submit problem reports, but only Admin may view, download, acknowledge or delete them. Roles are global, not scoped to specific students or teaching groups. Viewer access includes private production data.
 
 ## 3. Change or revoke access
 
-Open **Access control → Edit** for the account. Change role or set **Enabled = No**, then **Save access**. Updates revoke that user's existing application sessions; the next successful login uses the new role. Verify the row and test the revoked access. A disabled account cannot sign in even if Google still permits authentication. Do not reuse someone else's identity. The UI protects the last enabled administrator and requires another admin to change your own admin permissions.
+Open **Access control → Edit** for the account. Change role or set **Enabled = No**, then **Save access**. Role or enabled-state changes revoke existing sessions. Name-only edits preserve sessions and Google bindings. The name is used across profile, audit, imports and diagnostic metadata; empty names fall back to email. Verify the row and test the revoked access. A disabled account cannot sign in even if Google still permits authentication. The UI protects the last enabled administrator and requires another admin to change your own admin permissions.
 
-An existing email is immutable in the UI. To replace an account, authorize the new verified email, verify its access and disable the old account. Do not transfer or reset Google subject bindings by editing SQLite. There is no supported UI/CLI unlink operation; if an identity has changed subject but has the same email, keep the account disabled until identity ownership is resolved and a supported recovery procedure is established. A new independently verified identity with a different email can be provisioned instead.
+An existing email is immutable in the UI. To replace an account, authorize the new verified email, verify its access and disable the old account. There is no supported UI/CLI unlink operation; if an identity has changed subject but has the same email, keep the account disabled until identity ownership is resolved and a supported recovery procedure is established. A new independently verified identity with a different email can be provisioned instead.
 
 ## 4. Host CLI provisioning and recovery
 
-These commands require trusted host/Docker access, not application credentials. Run from the repository root; use actual addresses in place of examples. Do not grant shell access to ordinary application users.
+These commands require trusted host/Docker access, not application credentials. Run from the repository root; use actual addresses in place of examples. 
 
 ```bash
 # OAuth-only new account, or update/enable an existing account with this email.
@@ -64,7 +64,7 @@ If Google login is unavailable or all admins are locked out:
    docker compose exec app python -m neon_operations.cli user "$RECOVERY_EMAIL" admin --local
    ```
 
-   Use a strong unique password at both hidden prompts. Open the configured local origin. Do not expose local mode through Funnel.
+   Use a strong unique password at both hidden prompts. Open the configured local origin. 
 4. Correct the allowlist/provider configuration, establish a known working Google administrator, and repeat the publication/acceptance procedure. The recovery password cannot be used in public mode. No database deletion is required.
 
-For a disabled employee, inspect account status, identity and role first; only re-enable after authorization. Audit trail records provisioning and changes, including host CLI changes. A Google client secret rotation is not a user identity reset; see [Publication](publication.md).
+For a disabled employee, inspect account status, identity and role first; re-enable after identity verification. Audit trail records provisioning and changes, including host CLI changes. A Google client secret rotation is not a user identity reset; see [Publication](publication.md).

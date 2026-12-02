@@ -47,7 +47,9 @@ def main():
   if path==db.DB.resolve():raise ValueError('Restore source must not be the live database.')
   src=sqlite3.connect(path.as_uri()+'?mode=ro',uri=True);dst=db.connect()
   try:
-   db.check_snapshot(src)
+   version=src.execute('PRAGMA user_version').fetchone()[0]
+   if version not in (4,db.SCHEMA_VERSION):raise ValueError('Unsupported backup schema.')
+   db.check_snapshot(src,version)
    db.backup();src.backup(dst);dst.execute('DELETE FROM sessions');dst.commit();print('Restored. Sessions revoked.')
   finally:src.close();dst.close()
   db.init()

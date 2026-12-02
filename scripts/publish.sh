@@ -28,6 +28,10 @@ stop_publication() {
   "${compose[@]}" rm -s -f tailscale >/dev/null || return 1
   printf '{}\n' | write_config
 }
+harden() {
+  "${compose[@]}" exec -T tailscale tailscale set --ssh=false --webclient=false --accept-routes=false --advertise-routes= --advertise-exit-node=false --exit-node= --auto-update=false --accept-dns=false >&2 || return 1
+  "${compose[@]}" exec -T tailscale tailscale debug prefs | docker compose exec -T app python -m neon_operations.publication prefs
+}
 initialize() {
   stop_publication || return 1
   if [[ ! -f private/tailscale.env ]]; then
@@ -39,7 +43,7 @@ initialize() {
   local origin
   for ((i=0; i<60; i++)); do
     if origin=$(node_origin 2>/dev/null) &&
-       "${compose[@]}" exec -T tailscale tailscale serve status --json 2>/dev/null | docker compose exec -T app python -m neon_operations.publication empty 2>/dev/null; then printf '%s\n' "$origin"; return; fi
+       "${compose[@]}" exec -T tailscale tailscale serve status --json 2>/dev/null | docker compose exec -T app python -m neon_operations.publication empty 2>/dev/null; then harden || return 1; printf '%s\n' "$origin"; return; fi
     sleep 2
   done
   echo 'Node not ready. Inspect private/tailscale.env and docker compose --profile publication logs tailscale; check device approval.' >&2
@@ -68,11 +72,12 @@ case "${1:-}" in
     exit 1
     ;;
   off) stop_publication; echo 'Publication stopped. Tailscale identity retained.';;
+  origin) node_origin;;
   status)
     running=$("${compose[@]}" ps --status running -q tailscale)
     if [[ -z "$running" ]]; then echo 'Publication sidecar is stopped.'; exit 0; fi
     node_origin
     "${compose[@]}" exec -T tailscale tailscale funnel status
     ;;
-  *) echo 'Usage: scripts/publish.sh init|on|off|status' >&2; exit 2;;
+  *) echo 'Usage: scripts/publish.sh init|on|off|origin|status' >&2; exit 2;;
 esac

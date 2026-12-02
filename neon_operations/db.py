@@ -41,21 +41,37 @@ def transaction(write=False):
  except: c.rollback();raise
  finally:c.close()
 # The development schema is initialized fresh; baseline and request tables support import reconciliation and retry safety.
-SCHEMA_VERSION=4
+SCHEMA_VERSION=5
 SCHEMA += """
 CREATE TABLE IF NOT EXISTS etl_baseline(entity TEXT NOT NULL, source_key TEXT NOT NULL, record_id TEXT NOT NULL, source_json TEXT NOT NULL, PRIMARY KEY(entity,source_key));
 CREATE TABLE IF NOT EXISTS diagnostic_reports(id TEXT PRIMARY KEY,actor TEXT NOT NULL REFERENCES users(id),role TEXT NOT NULL,session_key TEXT NOT NULL,created TEXT NOT NULL,started TEXT NOT NULL,duration_ms INTEGER NOT NULL,request_count INTEGER NOT NULL,error_count INTEGER NOT NULL,browser_event_count INTEGER NOT NULL,client_error_count INTEGER NOT NULL,version TEXT NOT NULL,truncated INTEGER NOT NULL,body TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS diagnostic_receipts(report_id TEXT NOT NULL REFERENCES diagnostic_reports(id) ON DELETE CASCADE,user_id TEXT NOT NULL REFERENCES users(id),PRIMARY KEY(report_id,user_id));
 CREATE TABLE IF NOT EXISTS write_requests(user_id TEXT NOT NULL REFERENCES users(id), request_id TEXT NOT NULL, fingerprint TEXT NOT NULL, result_json TEXT NOT NULL, PRIMARY KEY(user_id,request_id));
 """
-# Initialize schema atomically and reject incompatible nonzero schema versions; no upgrade migration is supplied.
+# User names are presentation metadata; authentication and audit IDs remain unchanged.
+SCHEMA_V4=SCHEMA
+SCHEMA += """
+CREATE TABLE IF NOT EXISTS user_names(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,first_name TEXT NOT NULL DEFAULT '',last_name TEXT NOT NULL DEFAULT '');
+CREATE VIEW IF NOT EXISTS user_directory AS SELECT u.id,u.email,u.role,u.enabled,u.rev,u.google_sub IS NOT NULL AS linked,coalesce(n.first_name,'') AS first_name,coalesce(n.last_name,'') AS last_name,coalesce(nullif(trim(coalesce(n.first_name,'') || ' ' || coalesce(n.last_name,'')),''),u.email) AS display_name FROM users u LEFT JOIN user_names n ON n.user_id=u.id;
+"""
+
+def validate_name(value):
+ if not isinstance(value,str) or len(value)>100 or any(ord(ch)<32 or 127<=ord(ch)<160 for ch in value):raise ValueError('Names must contain at most 100 characters and no control characters.')
+ return value.strip()
+
+# Initialize atomically; support the installed v4 schema without changing existing records.
 def init():
  DATA.mkdir(parents=True,exist_ok=True,mode=0o700)
  c=connect()
  try:
   c.execute('PRAGMA journal_mode=WAL');c.execute('BEGIN IMMEDIATE')
   version=c.execute('PRAGMA user_version').fetchone()[0]
-  if version not in (0,SCHEMA_VERSION):raise ValueError('Incompatible pre-release database. Use a fresh development volume.')
+  if version not in (0,4,SCHEMA_VERSION):raise ValueError('Unsupported database schema.')
+  if version==4:
+   check_schema(c,4)
+   for statement in SCHEMA[len(SCHEMA_V4):].split(';'):
+    if statement.strip():c.execute(statement)
+   c.execute(f'PRAGMA user_version={SCHEMA_VERSION}')
   if version==0:
    for statement in SCHEMA.split(';'):
     if statement.strip():c.execute(statement)
@@ -93,14 +109,14 @@ def verify(p,stored):
  if not stored:return False
  s,h=stored.split(':');return hmac.compare_digest(h,hashlib.scrypt(p.encode(),salt=bytes.fromhex(s),n=16384,r=8,p=1).hex())
 # Verify a trusted snapshot against the complete current schema, not just its version number.
-def check_schema(c):
- if c.execute('PRAGMA user_version').fetchone()[0]!=SCHEMA_VERSION:raise ValueError('Incompatible backup schema version.')
+def check_schema(c,version=SCHEMA_VERSION):
+ if c.execute('PRAGMA user_version').fetchone()[0]!=version:raise ValueError('Incompatible backup schema version.')
  with closing(sqlite3.connect(':memory:')) as expected:
-  expected.executescript(SCHEMA)
+  expected.executescript(SCHEMA_V4 if version==4 else SCHEMA)
   query="SELECT type,name,tbl_name,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type,name"
   if [tuple(r) for r in c.execute(query)]!=[tuple(r) for r in expected.execute(query)]:raise ValueError('Database schema does not match the application schema.')
-def check_snapshot(c):
- check_schema(c)
+def check_snapshot(c,version=SCHEMA_VERSION):
+ check_schema(c,version)
  if c.execute('PRAGMA integrity_check').fetchone()[0]!='ok' or c.execute('PRAGMA foreign_key_check').fetchone():raise ValueError('Database integrity check failed.')
 # Use SQLite online backup, verify integrity and foreign keys, then atomically publish a private snapshot.
 def backup():

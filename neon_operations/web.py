@@ -65,7 +65,7 @@ class Handler(BaseHTTPRequestHandler):
  def session(self,c):
   tok=self.cookie('neon_operations_session')
   if not tok:return None
-  r=c.execute('SELECT u.id,u.email,u.role,s.csrf FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires>? AND u.enabled=1 AND s.auth_mode=?',(digest(tok),int(time.time()),'oauth' if BASE else 'local')).fetchone();return dict(r) if r else None
+  r=c.execute('SELECT u.id,u.email,u.role,u.first_name,u.last_name,u.display_name,s.csrf FROM sessions s JOIN user_directory u ON u.id=s.user_id WHERE s.token=? AND s.expires>? AND u.enabled=1 AND s.auth_mode=?',(digest(tok),int(time.time()),'oauth' if BASE else 'local')).fetchone();return dict(r) if r else None
  # Require a current session and, for state changes, a matching CSRF token.
  def require(self,c,csrf=False):
   u=self.session(c)
@@ -96,8 +96,8 @@ class Handler(BaseHTTPRequestHandler):
     return self.send(200,{'ok':True})
    if self.headers.get('Host')!=HOST:raise Error(400,'Unexpected host.')
    if method!='GET' and self.headers.get('Origin')!=ORIGIN:raise Error(403,'Unexpected origin.')
-   if method=='GET' and path in ('/','/app.js','/guide.js','/diagnostics.js','/style.css'):
-    name={'/':'index.html','/app.js':'app.js','/guide.js':'guide.js','/diagnostics.js':'diagnostics.js','/style.css':'style.css'}[path];return self.send(200,(ROOT/name).read_bytes(),{'/':'text/html; charset=utf-8','/app.js':'text/javascript; charset=utf-8','/guide.js':'text/javascript; charset=utf-8','/diagnostics.js':'text/javascript; charset=utf-8','/style.css':'text/css; charset=utf-8'}[path])
+   if method=='GET' and path in ('/','/app.js','/guide.js','/diagnostics.js','/style.css','/favicon.svg'):
+    name={'/':'index.html','/app.js':'app.js','/guide.js':'guide.js','/diagnostics.js':'diagnostics.js','/style.css':'style.css','/favicon.svg':'favicon.svg'}[path];return self.send(200,(ROOT/name).read_bytes(),{'/':'text/html; charset=utf-8','/app.js':'text/javascript; charset=utf-8','/guide.js':'text/javascript; charset=utf-8','/diagnostics.js':'text/javascript; charset=utf-8','/style.css':'text/css; charset=utf-8','/favicon.svg':'image/svg+xml'}[path])
    if method=='GET' and path=='/api/session':
     with db.transaction() as c:u=self.session(c)
     return self.send(200,{'user':u,'organization':ORG if u else 'NEON // Operations','oauth':OAUTH,'local':not BASE})
@@ -159,7 +159,7 @@ class Handler(BaseHTTPRequestHandler):
     with db.transaction() as c:
      u=self.require(c)
      if not access.can_read(u['role'],'imports'):raise Error(403,'Insufficient permissions.')
-     history=[dict(r) for r in c.execute('SELECT i.id,i.at,coalesce(u.email,i.actor) AS actor,i.summary FROM imports i LEFT JOIN users u ON i.actor=u.id ORDER BY i.at DESC,i.rowid DESC LIMIT 30')]
+     history=[dict(r) for r in c.execute('SELECT i.id,i.at,coalesce(u.display_name,i.actor) AS actor,i.summary FROM imports i LEFT JOIN user_directory u ON i.actor=u.id ORDER BY i.at DESC,i.rowid DESC LIMIT 30')]
     for row in history:row['summary']=json.loads(row['summary'])
     return self.send(200,{'history':history})
    # Validate authorization before parsing uploads and again inside ETL; serialize browser import operations.
@@ -186,7 +186,7 @@ class Handler(BaseHTTPRequestHandler):
     with db.transaction() as c:
      u=self.require(c)
      if not access.can_read(u['role'],'accounts'):raise Error(403,'Insufficient permissions.')
-     result=[dict(x) for x in c.execute('SELECT id,email,role,enabled,rev,google_sub IS NOT NULL AS linked FROM users ORDER BY email')]
+     result=[dict(x) for x in c.execute('SELECT * FROM user_directory ORDER BY display_name,email')]
     return self.send(200,result)
    # Account updates use optimistic revision and protect the last enabled admin; revoke affected sessions.
    if path=='/api/users' and method=='POST':
@@ -203,10 +203,14 @@ class Handler(BaseHTTPRequestHandler):
      if old and old['role']=='admin' and old['enabled'] and (role!='admin' or not enabled):
       if c.execute("SELECT count(*) FROM users WHERE role='admin' AND enabled=1").fetchone()[0]<=1:raise Error(409,'At least one enabled admin is required.')
       if i==u['id']:raise Error(409,'Use another admin to change your own permissions.')
+     prior=c.execute('SELECT first_name,last_name FROM user_directory WHERE id=?',(i,)).fetchone() if old else None
+     names={k:db.validate_name(d.get(k,prior[k] if prior else '')) for k in ('first_name','last_name')}
      if not i:i=db.uid()
      if old:c.execute('UPDATE users SET role=?,enabled=?,rev=rev+1 WHERE id=?',(role,enabled,i))
      else:c.execute('INSERT INTO users(id,email,role,enabled) VALUES(?,?,?,?)',(i,email,role,enabled))
-     c.execute('DELETE FROM sessions WHERE user_id=?',(i,));db.audit(c,u['id'],'users',i,'update' if old else 'create',{k:old[k] for k in ('email','role','enabled')} if old else None,{'email':email,'role':role,'enabled':enabled})
+     c.execute('INSERT INTO user_names(user_id,first_name,last_name) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET first_name=excluded.first_name,last_name=excluded.last_name',(i,names['first_name'],names['last_name']))
+     if old and (old['role']!=role or old['enabled']!=enabled):c.execute('DELETE FROM sessions WHERE user_id=?',(i,))
+     db.audit(c,u['id'],'users',i,'update' if old else 'create',({**{k:old[k] for k in ('email','role','enabled')},**dict(prior)} if old else None),{'email':email,'role':role,'enabled':enabled,**names})
     return self.send(200,{'ok':True})
    # Return up to 100 newest audit entries below the cursor, with account entries restricted to admins.
    if path=='/api/audit' and method=='GET':
@@ -217,7 +221,7 @@ class Handler(BaseHTTPRequestHandler):
      if entity:where+=' AND entity=?';params.append(entity)
      if i:where+=' AND entity_id=?';params.append(i)
      if not access.can_read(u['role'],'account_audit'):where+=" AND entity!='users'"
-     a=[dict(x) for x in c.execute('SELECT a.*, coalesce(u.email,a.actor) AS actor_label FROM (SELECT * FROM audit WHERE '+where+' ORDER BY id DESC LIMIT 100) a LEFT JOIN users u ON u.id=a.actor ORDER BY a.id DESC',params)]
+     a=[dict(x) for x in c.execute('SELECT a.*, coalesce(u.display_name,a.actor) AS actor_label FROM (SELECT * FROM audit WHERE '+where+' ORDER BY id DESC LIMIT 100) a LEFT JOIN user_directory u ON u.id=a.actor ORDER BY a.id DESC',params)]
     return self.send(200,a)
    # Validate the write envelope, then authorize and execute all record/audit/idempotency changes atomically.
    if path=='/api/record' and method=='POST':

@@ -18,7 +18,7 @@ docker info >/dev/null
 curl --version
 ```
 
-On Windows with Docker Desktop, use a WSL Linux shell with Docker integration or a dedicated Linux VM. On macOS use a supported Docker Desktop installation. The optional Tailscale sidecar shares the app's Docker network namespace on all supported Docker hosts. No host Tailscale installation is needed. Do not bind the application to all host interfaces.
+On Windows with Docker Desktop, use a WSL Linux shell with Docker integration or a dedicated Linux VM. On macOS use a supported Docker Desktop installation. The optional Tailscale sidecar shares the app's Docker network namespace on all supported Docker hosts. No host Tailscale installation is needed. The Compose host port binds to loopback.
 
 ## 2. Obtain the source
 
@@ -42,7 +42,7 @@ docker compose ps
 curl -fsS http://127.0.0.1:8080/healthz
 ```
 
-Expected: app is healthy and the last command returns `{"ok":true}` (whitespace may differ). The initial database is empty. The helper creates `private/settings.env` and private directories if missing. It never creates a default account.
+Expected: app is healthy and the last command returns `{"ok":true}` (whitespace may differ). The initial database is empty. The helper creates missing `private/settings.env`, `private/tailscale.env`, `private/import/`, `private/backups/` and `private/tailscale-config/`. Files use mode 0600 and directories 0700. Existing settings are preserved. Accounts are provisioned separately.
 
 Set the organization display name and IANA timezone using a text editor in `private/settings.env`. Example (use your actual values, not customer data in Git):
 
@@ -64,7 +64,7 @@ If using a remote Linux VM, open an SSH local tunnel rather than publishing pass
 
 ## 4. Create the first administrator
 
-Choose the administrator's real Gmail or managed Google Workspace sign-in email now, so the same allowlist record can later be linked to Google. The following address is fictional; replace it interactively:
+Choose the administrator's real Gmail or managed Google Workspace sign-in email now, so the same allowlist record can later be linked to Google. Read the email interactively:
 
 ```bash
 printf 'Administrator Google account email: '
@@ -72,7 +72,7 @@ read -r ADMIN_EMAIL
 docker compose exec app python -m neon_operations.cli user "$ADMIN_EMAIL" admin --local
 ```
 
-Enter a unique strong password (14–1024 characters) at the two hidden prompts; mismatched entries are rejected and requested again. Do not supply it on the command line or share it with users. Open `http://localhost:8080`, sign in with that email/password and verify that **Access control**, **Help & permissions** and **Diagnostic reports** are visible. The role is `admin`. Local passwords are for local mode only.
+Enter a unique strong password (14–1024 characters) at the two hidden prompts; mismatched entries are rejected and requested again.  Open `http://localhost:8080`, sign in with that email/password and verify that **Access control**, **Help & permissions** and **Diagnostic reports** are visible. The role is `admin`. Local passwords are for local mode only.
 
 You can create a second trusted administrator now through Access control. See [User administration](accounts.md) for account lifecycle. Keep a recovery path through a trusted host operator even when only one person initially operates the system.
 
@@ -85,6 +85,19 @@ docker compose exec app python -m neon_operations.cli check
 ./scripts/backup.sh
 ```
 
-Store the exported snapshot independently on encrypted storage. The named Docker volume persists across normal `docker compose down`; `down -v` destroys it. Never delete the volume as a troubleshooting step. Verify `private/` is ignored (`git check-ignore private/settings.env` for a Git checkout). Do not put OAuth keys, diagnostics or snapshots into Git, including renamed copies.
+Store the exported snapshot independently on encrypted storage. The named Docker volume persists across normal `docker compose down`; `down -v` destroys it.  Verify `private/` is ignored (`git check-ignore private/settings.env` for a Git checkout). 
 
 Continue to [Publication](publication.md) only once local startup and administrator login work.
+
+
+## 6. Update an existing installation
+
+Merge or extract the new source into the existing checkout, retaining `private/`, the Compose project name and the existing named volumes. From that checkout:
+
+```bash
+./scripts/update.sh
+```
+
+The script builds the app image before interrupting service, detects the previous publication mode, removes the sidecar, exports a verified database snapshot, recreates the app, checks database integrity and restores the previous publication mode. Both named volumes and the host port are retained. Sessions are revoked on restart. If publication fails, inspect logs and retry `./scripts/publish.sh on`; the existing database and node identity remain available. Schema 4 is accepted and upgraded transactionally to schema 5. The new user names are initially empty; accounts continue to display their email until edited.
+
+If the update fails after recreation, retain the exported snapshot in `private/backups/` and inspect the application logs. Use the restore procedure in [Operations](../operations.md) for a verified backup. `docker compose down -v` deletes both persistent volumes.

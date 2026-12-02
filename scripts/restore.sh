@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Offline restore: stop the service before replacing its database; requires a trusted same-schema snapshot.
+# Offline restore: stop the service before replacing its database; requires a verified supported-schema snapshot.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ $# == 1 && -f "$1" ]] || { echo 'Usage: scripts/restore.sh /path/to/backup.sqlite3' >&2; exit 2; }

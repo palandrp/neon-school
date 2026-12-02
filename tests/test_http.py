@@ -24,6 +24,22 @@ class HTTPTests(unittest.TestCase):
  # Return the cookie and CSRF token for a synthetic role.
  def login(self,role):
   status,_,h=self.call('/api/login',{'email':role+'@example.test','password':'synthetic-long-password'});self.assertEqual(status,200);cookie=h['Set-Cookie'].split(';')[0];status,d,_=self.call('/api/session',cookie=cookie);self.assertEqual(status,200);return cookie,d['user']['csrf']
+ def test_user_display_names_and_favicon(self):
+  admin,ac=self.login('admin');finance,fc=self.login('finance')
+  rows=self.call('/api/users',cookie=admin)[1];u=next(x for x in rows if x['role']=='finance')
+  data={k:u[k] for k in ('id','email','rev','role','enabled')};data.update(first_name='  Example ',last_name='Person')
+  self.assertEqual(self.call('/api/users',data,finance,fc)[0],403)
+  self.assertEqual(self.call('/api/users',data,admin,ac)[0],200)
+  self.assertEqual(self.call('/api/session',cookie=finance)[1]['user']['display_name'],'Example Person')
+  self.assertEqual(self.call('/api/users',data,admin,ac)[0],409)
+  status,r,_=self.call('/api/diagnostics/start',{},finance,fc);self.assertEqual(status,200)
+  self.assertEqual(self.call('/api/diagnostics/finish',{'id':r['id'],'events':[],'truncated':False},finance,fc)[0],200)
+  self.assertEqual(self.call('/api/diagnostics/reports',cookie=admin)[1]['reports'][0]['reporter'],'Example Person')
+  with db.transaction(True) as c:
+   db.audit(c,u['id'],'payments','synthetic','update',None,{'amount':1});c.execute("INSERT INTO imports VALUES('name-test','now',?,'{}')",(u['id'],))
+  self.assertEqual(self.call('/api/audit',cookie=admin)[1][0]['actor_label'],'Example Person')
+  self.assertEqual(self.call('/api/import',cookie=admin)[1]['history'][0]['actor'],'Example Person')
+  status,body,headers=self.call('/favicon.svg');self.assertEqual(status,200);self.assertEqual(headers['Content-Type'],'image/svg+xml');self.assertIn(b'<svg',body)
  def test_diagnostic_recording_access_and_privacy(self):
   import io,logging
   out=io.StringIO();handler=logging.StreamHandler(out);diag.LOG.addHandler(handler)

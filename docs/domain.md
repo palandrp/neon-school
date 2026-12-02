@@ -1,6 +1,6 @@
 # Data model and swimming rules
 
-Authoritative schema: `neon_operations/db.py::SCHEMA` (version 4). Domain field types and writable fields: `neon_operations/pool.py::FIELDS`. Records are dictionaries keyed by column names. All business IDs are text; new local records use UUID hex. `rev` starts at 1 and increments on changed saves. Date text is ISO `YYYY-MM-DD`; empty optional enrollment/payment dates use `''`, nullable exception group uses SQL NULL. Weekdays use Monday=0 … Sunday=6. Local teaching time is HH:MM; `db.today()` uses APP_TIMEZONE, audit timestamps UTC. Money stored as whole AMD; estimated amounts returned as decimal strings.
+Authoritative schema: `neon_operations/db.py::SCHEMA` (version 5). Domain field types and writable fields: `neon_operations/pool.py::FIELDS`. Records are dictionaries keyed by column names. All business IDs are text; new local records use UUID hex. `rev` starts at 1 and increments on changed saves. Date text is ISO `YYYY-MM-DD`; empty optional enrollment/payment dates use `''`, nullable exception group uses SQL NULL. Weekdays use Monday=0 … Sunday=6. Local teaching time is HH:MM; `db.today()` uses APP_TIMEZONE, audit timestamps UTC. Money stored as whole AMD; estimated amounts returned as decimal strings.
 
 ```mermaid
 erDiagram
@@ -29,6 +29,7 @@ erDiagram
 | `pauses` | enrollment_id, start, end, reason | immutable enrollment, inclusive approved non-billable interval, reason required |
 | `attendance` | enrollment_id, date, status, notes | unique enrollment+date; immutable identity, non-future eligible lesson |
 | `users` | email, role, password, google_sub, enabled | unique email and Google subject; password hash only |
+| `user_names` | user_id, first_name, last_name | optional presentation metadata; user_directory view resolves display name or email |
 | `sessions` | token, user_id, csrf, expires, auth_mode | token digest is PK; expires in epoch seconds |
 | `audit` | integer id, at, actor, entity, entity_id, action, before_json, after_json | append-only via supported API; actor may be user ID or CLI/ETL label, not FK |
 | `imports` | id, at, actor, summary | applied batch summaries only |

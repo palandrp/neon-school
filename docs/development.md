@@ -34,7 +34,7 @@ node --check static/diagnostics.js
 for f in scripts/*.sh; do bash -n "$f"; done
 ```
 
-Tests create temporary databases, replace module configuration for each case, and clean up after themselves. Do not run the fixture classes in parallel within one interpreter: they mutate module globals. HTTP tests bind an ephemeral loopback port and use the real handler and test accounts.
+Tests create temporary databases, replace module configuration for each case, and clean up after themselves. Fixture classes mutate module globals and run sequentially within each interpreter. HTTP tests bind an ephemeral loopback port and use the real handler and test accounts.
 
 | Suite | Scope |
 | --- | --- |
@@ -57,15 +57,15 @@ No external Google or Tailscale service is required for unit/HTTP tests. On the 
 
 - Use English identifiers, comments, docs and UI; preserve exact source-language CSV headers in adapters and synthetic fixtures.
 - Explain invariants, transaction boundaries, return shapes, failure behavior and why a nonobvious branch is required; avoid restating syntax. Keep comments synchronized with code. Prefer small functions with clear interfaces when refactoring.
-- Keep business rules server-side; validate user input and use parameterized values in SQL. Table/column identifiers are internal allowlisted values. Never bypass `pool.validate` for untrusted input.
+- Keep business rules server-side; validate user input and use parameterized values in SQL. Table/column identifiers are internal allowlisted values. Untrusted writes pass through `pool.validate`.
 - Use ISO dates, explicit inclusive bounds, integer AMD, Decimal for estimated debt, and explicit timezone semantics (see domain).
 - Use `esc`/`attr` for all dynamic HTML; no inline scripts, external CDN, raw user HTML or sensitive browser persistence. Prefer accessible controls.
 - For changes to permissions, ETL or writes, add a failure-path test (unauthorized, conflict, duplicate, rollback, or stale revision) as well as success.
 - Keep the in-app handbook, guidance and live policy matrix current. Update developer docs only for current contracts, not change diaries.
-- Before publishing, inspect the archive and Git changes. Real XLSX/CSV files, databases, private settings, backups and secrets must not be included. The ignore files are safeguards, not a substitute for reviewing tracked files. Local virtual environments should not be committed.
+- Before publishing, inspect the archive and Git changes. Real XLSX/CSV files, databases, private settings, backups and secrets must not be included. The ignore files are safeguards, not a substitute for reviewing tracked files. 
 
 ## Synthetic fixtures
 
-Use `example.test` emails and invented student/group names, small deterministic date ranges, deliberate invalid references and known tariffs. The HTTP and pool tests show minimal validated fixture construction. For import tests build CSV rows from `etl.HEADERS` and `etl.NAMES` with fictional values. Never copy private worksheets into fixtures. Run the suite with disposable data and no external public publication.
+Use `example.test` emails and invented student/group names, small deterministic date ranges, deliberate invalid references and known tariffs. The HTTP and pool tests show minimal validated fixture construction. For import tests build CSV rows from `etl.HEADERS` and `etl.NAMES` with fictional values. Fixtures use synthetic workbooks. Run the suite with disposable data and no external public publication.
 
 Diagnostic changes must preserve the allowlists, session isolation and bounded storage described in [diagnostics](diagnostics.md). Use fictional IDs and values in fixtures; test forbidden report access through the HTTP API, not only navigation visibility.

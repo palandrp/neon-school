@@ -48,7 +48,13 @@ def funnel_config(origin):
 def verify_config(actual, origin):
     """Check that the daemon applied the expected public route, not merely Serve."""
     expected = funnel_config(origin)
-    return isinstance(actual, dict) and all(actual.get(key) == value for key, value in expected.items())
+    return isinstance(actual, dict) and all(actual.get(key) == value for key, value in expected.items()) and all(not value for key,value in actual.items() if key not in expected)
+
+
+def verify_preferences(prefs):
+    """Reject active optional network functions; the daemon may omit empty fields."""
+    if prefs.get('WantRunning') is not True or any(prefs.get(k) for k in ('RunSSH','RunWebClient','RouteAll','AdvertiseRoutes','ExitNodeID','ExitNodeIP','CorpDNS')) or (prefs.get('AutoUpdate') or {}).get('Apply') is not False:
+        raise ValueError('Sidecar preferences do not match the publication profile.')
 
 
 def main():
@@ -62,6 +68,8 @@ def main():
         actual = json.load(sys.stdin) or {}
         if any(actual.get(key) for key in ('TCP', 'Web', 'AllowFunnel', 'Services', 'Foreground')):
             raise ValueError('Node still has a publication route.')
+    elif action == 'prefs':
+        verify_preferences(json.load(sys.stdin))
     elif action == 'verify':
         if not verify_config(json.load(sys.stdin), sys.argv[2]):
             raise ValueError('Funnel configuration is not applied.')

@@ -28,6 +28,8 @@ docker compose exec app python -m neon_operations.cli user you@example.com admin
 
 Enter and confirm a password when prompted, then open [http://localhost:8080](http://localhost:8080).
 
+For an existing running installation, use `./scripts/update.sh` to rebuild and retain data and publication.
+
 The workspace starts empty. Organization settings and credentials belong in `private/settings.env`; private inputs and runtime data must stay out of Git.
 
 ## Documentation
@@ -42,4 +44,4 @@ The workspace starts empty. Organization settings and credentials belong in `pri
 python3 -m unittest discover -s tests -v
 ```
 
-Pre-release software. Complete target-host acceptance and security checks before using live data over the internet.
+Pre-release software.

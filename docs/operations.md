@@ -4,7 +4,7 @@ For a first deployment, start with the [Administrator handbook](admin/README.md)
 
 ## Configuration
 
-Runtime configuration is read at Python module import. Compose reads `private/settings.env` if present; host shell variables control Compose interpolation. Use `./scripts/start.sh` after changes and republish explicitly if needed. Do not commit actual settings. Defaults and example values below are generic.
+Runtime configuration is read at Python module import. Compose reads `private/settings.env` if present; host shell variables control Compose interpolation. Use `./scripts/start.sh` after changes and republish explicitly if needed. Private settings are Git-ignored.
 
 | Setting | Default / contract |
 | --- | --- |
@@ -42,9 +42,9 @@ docker compose ps
 docker compose logs --tail=50 app
 ```
 
-Container runs UID/GID 10001, read-only root, tmpfs `/tmp` 32 MiB, dropped capabilities, no-new-privileges, healthcheck and restart policy. Named `neon_operations_data` volume mounted `/data`; host port bound 127.0.0.1. The direct Python server binds all interfaces; use Compose or isolated development networking. `start.sh` creates private directories/settings only if absent, not accounts. On initial setup it generates a local origin matching the exported host port. The runtime image includes IANA timezone data. For updates or settings changes use `./scripts/start.sh`; this removes the sidecar before app recreation. No pre-release migrations; incompatible schema rejected. Clean reset `docker compose --profile publication down -v` is destructive (accounts, data, audit and internal backups). Keep host source inputs and exported snapshots separate.
+Container runs UID/GID 10001, read-only root, tmpfs `/tmp` 32 MiB, dropped capabilities, no-new-privileges, healthcheck and restart policy. Named `neon_operations_data` volume mounted `/data`; host port bound 127.0.0.1. The direct Python server binds all interfaces; use Compose or isolated development networking. `start.sh` creates private directories/settings only if absent, not accounts. On initial setup it generates a local origin matching the exported host port. The runtime image includes IANA timezone data. For source upgrades use `./scripts/update.sh`; it exports a backup and restores the prior publication mode. Settings changes use `start.sh`, then explicit publication. Schema 4 upgrades transactionally to 5; unsupported versions are rejected. Clean reset `docker compose --profile publication down -v` is destructive (accounts, data, audit and internal backups). Keep host source inputs and exported snapshots separate.
 
-For public access, the `publication` Compose profile adds the official Tailscale userspace sidecar. It shares `app` networking, has no host port mappings, mounts only `private/tailscale-config` and its own `neon_operations_tailscale` identity volume, and does not need NET_ADMIN or a TUN device. `publish.sh init` enrolls without a public route; `on` checks exact node DNS, enabled admin and live OAuth mode before writing `serve.json`, then verifies the daemon's active config. The target is exclusively 127.0.0.1:8081, not the local-password listener. `off` removes the sidecar and clears configuration, retaining identity; `status` reports current state. The `stable` image tag tracks the supported stable release; update deliberately with `docker compose --profile publication pull tailscale` and repeat acceptance. Do not run raw app recreation with the sidecar active. Public mode rejects localhost UI and disables password login; Funnel is transport, not authorization. Follow [Publication](admin/publication.md) for setup, OAuth, operation and external acceptance.
+For public access, the `publication` Compose profile adds the official Tailscale userspace sidecar. It shares `app` networking, has no host port mappings, mounts only `private/tailscale-config` and its own `neon_operations_tailscale` identity volume, and does not need NET_ADMIN or a TUN device. `publish.sh init` enrolls without a public route; `on` checks exact node DNS, enabled admin and live OAuth mode before writing `serve.json`, applies and verifies hardened client preferences, then checks the daemon's exact active config. The target is exclusively 127.0.0.1:8081, not the local-password listener. `off` removes the sidecar and clears configuration, retaining identity; `status` reports current state. The `stable` image tag tracks the supported stable release; update deliberately with `docker compose --profile publication pull tailscale` and repeat acceptance. Recreating the app requires recreating the sidecar network namespace. Public mode rejects localhost UI and disables password login; Funnel is transport, not authorization. Follow [Publication](admin/publication.md) for setup, OAuth, operation and external acceptance.
 
 ## Backups and restore
 
@@ -54,10 +54,10 @@ SQLite WAL DB `/data/neon-operations.sqlite3`; use online backup API, never copy
 ./scripts/backup.sh
 docker compose exec app python -m neon_operations.cli check
 # Stop Funnel before restore (if enabled).
-./scripts/restore.sh /absolute/path/to/same-schema.sqlite3
+./scripts/restore.sh /absolute/path/to/backup.sqlite3
 ```
 
-Host backup helper copies to `private/backups`. Restore script confirms, stops app, transfers snapshot through stdin, validates the complete schema, SQLite integrity and foreign keys, backs up live DB, restores using SQLite backup API, revokes sessions and restarts. Only restore trusted same-schema snapshots. The temporary restore file is staged in the data volume, not the bounded /tmp filesystem. If the live database is damaged and cannot be backed up, preserve it offline and restore the verified external snapshot into a fresh volume. Store external copies on encrypted access-controlled independent storage, test restore on disposable environment. Backups contain student records, audit, account identifiers and password hashes. No automatic off-device backup/encryption or field-level encryption. Configure host disk encryption, access controls and independent backup policy.
+Host backup helper copies to `private/backups`. Restore script confirms, stops app, transfers snapshot through stdin, validates the complete schema, SQLite integrity and foreign keys, backs up live DB, restores using SQLite backup API, revokes sessions and restarts. Restore accepts verified schema 4 or 5 snapshots. The temporary restore file is staged in the data volume, not the bounded /tmp filesystem. If the live database is damaged and cannot be backed up, preserve it offline and restore the verified external snapshot into a fresh volume. Store external copies on encrypted access-controlled independent storage, test restore on disposable environment. Backups contain student records, audit, account identifiers and password hashes. No automatic off-device backup/encryption or field-level encryption. Configure host disk encryption, access controls and independent backup policy.
 
 ## Troubleshooting
 
@@ -66,7 +66,7 @@ Host backup helper copies to `private/backups`. Restore script confirms, stops a
 | Container unhealthy / restart | `docker compose logs app`, schema compatibility, volume permissions/free space, timezone/config |
 | Unexpected host/origin | Browser URL exactly matches configured origin, NEON_OPERATIONS_PORT and LOCAL_URL agree; public mode uses only public origin |
 | 401 / expired session | Reauthenticate; restart/account changes invalidate sessions |
-| 403 | Role matrix, CSRF, origin and enabled account; never bypass authorization |
+| 403 | Role matrix, CSRF, origin and enabled account;  |
 | OAuth rejected | Exact redirect URI, verified allowlisted identity, consent test user, provider credentials, stable linked subject |
 | Import conflict | Validate again if token stale; inspect source identity and baseline rules in ETL docs; no partial commit |
 | Backup failure | Space/permissions, trusted snapshot schema and integrity; inspect service logs |
@@ -74,4 +74,4 @@ Host backup helper copies to `private/backups`. Restore script confirms, stops a
 
 ## Production acceptance boundary
 
-Before real public use, verify Docker startup, direct browser networking, OAuth/Funnel, permissions, recovery and independent backups on target host. Current service has no external monitoring, immutable audit store, tenant isolation, row-scoped instructor access, distributed locks/sessions or production server. No automatic migration across incompatible pre-release schemas. For future production changes review privacy and retention obligations, deployment/security posture, rate limiting, backup monitoring, logging and data access scope. Do not describe this pilot as a certified accounting or privacy-compliant system.
+Before real public use, verify Docker startup, direct browser networking, OAuth/Funnel, permissions, recovery and independent backups on target host. Current service has no external monitoring, immutable audit store, tenant isolation, row-scoped instructor access, distributed locks/sessions or production server. Only schema 4 to 5 upgrade is supported. For future production changes review privacy and retention obligations, deployment/security posture, rate limiting, backup monitoring, logging and data access scope. Accounting certification and privacy-compliance assessment are outside the product scope.

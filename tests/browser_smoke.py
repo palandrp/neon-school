@@ -121,6 +121,11 @@ def main():
                 ctx,page,errors=boot(browser,sample);page.locator('#diagUnread').wait_for(state='visible');navigate(page,'diagnostics');assert page.get_by_text('finance@example.test').is_visible();assert page.locator('a[download]').get_attribute('href').endswith('a'*32);assert page.locator('[data-diag-action=ack]').count()==1;assert not errors,errors;ctx.close();print('PASS admin notification and report dashboard')
                 ctx,page,errors=boot(browser,fixtures['admin'],mobile=True)
                 q=check_popup(page,'global.season','tap');q.tap();assert not page.locator('.guide-popup').count();assert not errors,errors;ctx.close();print('PASS touch and small viewport')
+                # Verify compact financial display and administrator-managed account names.
+                named=dict(fixtures['admin']);named['/api/session']=dict(named['/api/session']);named['/api/session']['user']=dict(named['/api/session']['user'],display_name='Example Admin')
+                ctx,page,errors=boot(browser,named);assert 'Example Admin' in page.locator('.sidefoot').inner_text();assert '10,000֏' in page.locator('#view').inner_text()
+                navigate(page,'payments');assert '10,000֏' in page.locator('#view').inner_text();assert '10,000 AMD' not in page.locator('#view').inner_text()
+                navigate(page,'users');page.locator('[data-useredit]').first.click();page.locator('[name=first_name]').fill('Example');page.locator('[name=last_name]').fill('Person');page.locator('#userForm button.primary').click();page.locator('#userForm').wait_for(state='hidden');assert page.evaluate('window.__writes.at(-1).first_name')=='Example';assert page.evaluate('window.__writes.at(-1).last_name')=='Person';assert not errors,errors;ctx.close();print('PASS compact currency and account names')
                 blank=dict(fixtures['admin']); blank['/api/state']=dict(blank['/api/state']);
                 for key in ('seasons','students','groups','enrollments','payments','pauses','attendance','exceptions','coverage'):
                     blank['/api/state'][key]=[]
