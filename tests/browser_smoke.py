@@ -8,6 +8,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from test_http import HTTPTests
 
 ROOT = pathlib.Path(__file__).resolve().parents[1] / 'static'
+CORE = ROOT.parent / 'core/static'
 ROLES = ('admin', 'manager', 'finance', 'instructor', 'viewer')
 
 
@@ -29,7 +30,8 @@ def boot(browser, responses, mobile=False):
     errors = []
     page.on('pageerror', lambda err: errors.append(str(err)))
     page.set_content('<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div><dialog id="modal"></dialog><div id="toast" role="status"></div></body></html>')
-    page.add_style_tag(content=(ROOT / 'style.css').read_text())
+    page.add_style_tag(content=(CORE / 'style.css').read_text())
+    page.add_style_tag(content=(ROOT / 'domain.css').read_text())
     # Use real API fixture responses over a deterministic browser-side transport.
     # about:blank may not expose randomUUID; it is not needed for a real secure origin.
     page.add_script_tag(content='''window.__fixture = ''' + json.dumps(responses) + ''';
@@ -45,8 +47,9 @@ def boot(browser, responses, mobile=False):
       };
       if(!crypto.randomUUID)Object.defineProperty(crypto,'randomUUID',{value:()=> '00000000-0000-4000-8000-000000000001'});
     ''')
-    for file in ('guide.js','diagnostics.js','app.js'):
-        page.add_script_tag(content=(ROOT / file).read_text())
+    for folder,file in [(CORE,'ui-defaults.js'),(ROOT,'ui-config.js'),(ROOT,'product-guide.js'),(CORE,'guide.js'),(CORE,'diagnostics.js'),(CORE,'core.js'),(ROOT,'app.js')]:
+        page.add_script_tag(content=(folder / file).read_text())
+    page.evaluate('boot()')
     page.locator('.shell').wait_for()
     return ctx, page, errors
 
@@ -79,7 +82,7 @@ def main():
     try:
         fixtures={role:fixture(case,role) for role in ROLES}
         with sync_playwright() as p:
-            browser=p.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH','/usr/bin/chromium'), headless=True, args=['--no-sandbox'])
+            browser=p.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH') or ('/usr/bin/chromium' if pathlib.Path('/usr/bin/chromium').is_file() else None), headless=True, args=['--no-sandbox'])
             try:
                 for role in ROLES:
                     ctx,page,errors=boot(browser,fixtures[role]);assert page.locator('.guide-start').is_visible()
@@ -125,7 +128,7 @@ def main():
                 named=dict(fixtures['admin']);named['/api/session']=dict(named['/api/session']);named['/api/session']['user']=dict(named['/api/session']['user'],display_name='Example Admin')
                 ctx,page,errors=boot(browser,named);assert 'Example Admin' in page.locator('.sidefoot').inner_text();assert '10,000֏' in page.locator('#view').inner_text()
                 navigate(page,'payments');assert '10,000֏' in page.locator('#view').inner_text();assert '10,000 AMD' not in page.locator('#view').inner_text()
-                navigate(page,'users');page.locator('[data-useredit]').first.click();page.locator('[name=first_name]').fill('Example');page.locator('[name=last_name]').fill('Person');page.locator('#userForm button.primary').click();page.locator('#userForm').wait_for(state='hidden');assert page.evaluate('window.__writes.at(-1).first_name')=='Example';assert page.evaluate('window.__writes.at(-1).last_name')=='Person';assert not errors,errors;ctx.close();print('PASS compact currency and account names')
+                navigate(page,'users');page.locator('[data-useredit]:not([data-useredit=""])').first.click();page.locator('[name=first_name]').fill('Example');page.locator('[name=last_name]').fill('Person');page.locator('#userForm button.primary').click();page.locator('#userForm').wait_for(state='hidden');assert page.evaluate('window.__writes.at(-1).first_name')=='Example';assert page.evaluate('window.__writes.at(-1).last_name')=='Person';assert not errors,errors;ctx.close();print('PASS compact currency and account names')
                 blank=dict(fixtures['admin']); blank['/api/state']=dict(blank['/api/state']);
                 for key in ('seasons','students','groups','enrollments','payments','pauses','attendance','exceptions','coverage'):
                     blank['/api/state'][key]=[]

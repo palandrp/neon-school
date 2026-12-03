@@ -1,0 +1,3 @@
+/* Period-based billing */
+.formgrid label[hidden]{display:none}.payment-preview{display:grid;gap:8px;margin:12px 0;line-height:1.5}.debtlist{display:grid;gap:12px;margin-top:16px}.debtcard{display:grid;gap:12px}.debtcard>.tablewrap{max-height:none}.debtcard>button{justify-self:start}.debtamount{font-size:22px;color:var(--pink);font-family:ui-monospace,monospace}.date-details summary{cursor:pointer;color:var(--cyan)}.date-details{line-height:1.65}.gridcell.waived{background:#372f19;color:var(--amber)}
+.paid-periods{display:grid;gap:6px}.paid-periods>div{display:flex;gap:6px;flex-wrap:wrap}.date-details[open]{min-width:110px}

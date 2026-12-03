@@ -1,0 +1,15 @@
+name: neon-workspace
+services:
+  app:
+    extends:
+      file: core/deploy/compose.yaml
+      service: app
+    environment:
+      NEON_PRODUCT: product.product
+  tailscale:
+    extends:
+      file: core/deploy/compose.yaml
+      service: tailscale
+volumes:
+  app_data:
+  tailscale_state:

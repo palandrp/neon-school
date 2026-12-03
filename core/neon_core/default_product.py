@@ -1,0 +1,19 @@
+"""Minimal standalone workspace: accounts, audit, help and diagnostics."""
+SLUG='neon-core'
+TITLE='NEON // Core'
+VERSION='0.1.0'
+COOKIE_PREFIX='neon_core'
+DB_FILENAME='neon-core.sqlite3'
+TIMEZONE='UTC'
+SCHEMA_VERSION=1
+LEGACY_VERSIONS=()
+ROLES=('admin','viewer')
+TABLES=()
+WRITE={r:frozenset() for r in ROLES}
+READ={}
+PERMISSIONS=[]
+DOMAIN_SCHEMA=''
+ADAPTER=None
+ETL=None
+STATIC_ASSETS={}
+REQUIRES_CORE_API=1

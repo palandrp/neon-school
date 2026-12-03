@@ -1,0 +1,67 @@
+# Local-first deployment; optional publication sidecar shares the app network namespace.
+services:
+  app:
+    build:
+      context: .
+      dockerfile: core/deploy/Dockerfile
+      args:
+        PRODUCT_PACKAGE: ${NEON_PRODUCT_PACKAGE:-product}
+    env_file:
+      - path: ./private/settings.env
+        required: false
+    environment:
+      DATA_DIR: /data
+      PORT: '8080'
+      PUBLIC_PROXY_PORT: '8081'
+    ports:
+      - '127.0.0.1:${NEON_PORT:-${NEON_OPERATIONS_PORT:-8080}}:8080'
+    volumes:
+      - app_data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+    restart: unless-stopped
+    init: true
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz',timeout=3).close()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+  tailscale:
+    # Userspace networking requires neither /dev/net/tun nor NET_ADMIN.
+    image: tailscale/tailscale:stable
+    profiles: [publication]
+    network_mode: service:app
+    depends_on:
+      app:
+        condition: service_healthy
+    env_file:
+      - path: ./private/tailscale.env
+        required: false
+    environment:
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_AUTH_ONCE: 'true'
+      TS_USERSPACE: 'true'
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_ACCEPT_DNS: 'false'
+      TS_EXTRA_ARGS: '--ssh=false --accept-routes=false --advertise-routes= --advertise-exit-node=false --exit-node='
+      TS_OUTBOUND_HTTP_PROXY_LISTEN: ''
+      TS_SOCKS5_SERVER: ''
+    volumes:
+      - tailscale_state:/var/lib/tailscale
+      - ./private/tailscale-config:/config:ro
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: '5m'
+        max-file: '3'

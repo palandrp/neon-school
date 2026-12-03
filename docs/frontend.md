@@ -16,7 +16,7 @@ No JS framework, package manager or frontend build. `index.html` loads `guide.js
 
 ## Contextual guidance contract
 
-`GUIDE` is a closure exported from `static/guide.js`. Static English copy only; no customer values or secret data. Public methods: `tip(key)`, `header(label,context)`, `overview(role,navs,handbook)`, `pageGuide(page,role)`, `form(scope)`, `recipes(role,navs)`, `close()`. `fields` holds `[title, explanation]` values; keys are entity.field or named metrics/status/header keys. Unknown key returns no control. `formField` injects `tip(table+'.'+field)` beside associated labels. Header help disambiguates status by context. Use explicit keys on KPIs, actions and legends as appropriate.
+`GUIDE` is a closure exported from `core/static/guide.js`. Static English copy only; no customer values or secret data. Public methods: `tip(key)`, `header(label,context)`, `overview(role,navs,handbook)`, `pageGuide(page,role)`, `form(scope)`, `recipes(role,navs)`, `close()`. `fields` holds `[title, explanation]` values; keys are entity.field or named metrics/status/header keys. Unknown key returns no control. `formField` injects `tip(table+'.'+field)` beside associated labels. Header help disambiguates status by context. Use explicit keys on KPIs, actions and legends as appropriate.
 
 The help control is a type=button with accessible label and `aria-describedby` pointing at screen-reader-only copy. One visible popup at a time; hover/focus opens transiently, click/touch pins, Escape/outside click closes. The popup is inserted into current dialog or body, uses native Popover when available, and is clamped to viewport. `GUIDE.close` runs before shell rerender and dialog close to prevent orphaned popups. Do not add focus traps or submit handlers to help controls.
 
@@ -30,4 +30,6 @@ Lookup Maps avoid repeated ID scans; browser still downloads and renders a full 
 
 `DIAGNOSTICS` is loaded before `app.js`. The common API client calls `before(path,opt)` and `after(observation,response)`; selected UI functions emit `call(name)`, and view changes emit `view()`. Shell and dialogs render `controls()` and call `update()` after DOM replacement. All authenticated roles can submit; only admin navigation exposes the reports panel. Polling checks the current administrator’s unread metadata every 10 seconds. Do not log DOM text, field values, arbitrary event objects or query strings. See [diagnostics](diagnostics.md) for the report schema and extension contract.
 
-Monetary values use the shared `money()` formatter (`25,000֏`, no intervening space); amounts remain numeric AMD in storage and API contracts. The session and directory expose administrator-managed display names, with email fallback.
+Monetary values use the product `money()` formatter (`25,000֏`, no intervening space); amounts remain numeric AMD in storage and API contracts. The session and directory expose administrator-managed display names, with email fallback.
+
+Product-specific navigation, views and guide content live in `static/ui-config.js`, `static/app.js` and `static/product-guide.js`. See [Core integration](../core/docs/integration.md) for the shared hook contract.

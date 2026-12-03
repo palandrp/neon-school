@@ -1,6 +1,6 @@
 # NEON // Operations
 
-A lightweight, local-first web application for internal operations management. One application container, persistent local storage, and a modular foundation for additional workflows.
+A lightweight, local-first web application for internal operations management. One application container, persistent local storage, and a shared runtime powered by [NEON Core](core/README.md).
 
 ## Features
 
@@ -19,7 +19,7 @@ No frontend build, CDN, external telemetry, or cloud database required. Optional
 
 ## Quick start
 
-Requires Docker with Compose v2.24+ and Bash. From the repository root:
+Requires Docker with Compose v2.24+ and Bash. Clone with `--recurse-submodules` or use the complete distribution. From the repository root:
 
 ```bash
 ./scripts/start.sh
@@ -42,6 +42,7 @@ The workspace starts empty. Organization settings and credentials belong in `pri
 
 ```bash
 python3 -m unittest discover -s tests -v
+(cd core && python3 -m unittest discover -s tests -v)
 ```
 
 Pre-release software.

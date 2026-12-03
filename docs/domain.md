@@ -1,6 +1,6 @@
 # Data model and swimming rules
 
-Authoritative schema: `neon_operations/db.py::SCHEMA` (version 5). Domain field types and writable fields: `neon_operations/pool.py::FIELDS`. Records are dictionaries keyed by column names. All business IDs are text; new local records use UUID hex. `rev` starts at 1 and increments on changed saves. Date text is ISO `YYYY-MM-DD`; empty optional enrollment/payment dates use `''`, nullable exception group uses SQL NULL. Weekdays use Monday=0 … Sunday=6. Local teaching time is HH:MM; `db.today()` uses APP_TIMEZONE, audit timestamps UTC. Money stored as whole AMD; estimated amounts returned as decimal strings.
+Authoritative schema: `core/neon_core/db.py::CORE_SCHEMA` and `neon_operations/product.py` (schema version 5). Domain field types and writable fields: `neon_operations/pool.py::FIELDS`. Records are dictionaries keyed by column names. All business IDs are text; new local records use UUID hex. `rev` starts at 1 and increments on changed saves. Date text is ISO `YYYY-MM-DD`; empty optional enrollment/payment dates use `''`, nullable exception group uses SQL NULL. Weekdays use Monday=0 … Sunday=6. Local teaching time is HH:MM; `db.today()` uses APP_TIMEZONE, audit timestamps UTC. Money stored as whole AMD; estimated amounts returned as decimal strings.
 
 ```mermaid
 erDiagram

@@ -13,7 +13,7 @@ from unittest.mock import patch
 from neon_operations import db, publication, cli
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location('oauth_bootstrap', ROOT/'scripts/configure-oauth.py')
+spec = importlib.util.spec_from_file_location('oauth_bootstrap', ROOT/'core/scripts/configure-oauth.py')
 oauth = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(oauth)
 
@@ -51,12 +51,12 @@ class UpgradeTests(unittest.TestCase):
 
     def test_bootstrap_preserves_existing_private_config(self):
         with tempfile.TemporaryDirectory() as folder:
-            root=Path(folder);(root/'scripts').mkdir();shutil.copy(ROOT/'scripts/bootstrap.sh',root/'scripts')
+            root=Path(folder);(root/'scripts').mkdir();shutil.copy(ROOT/'core/scripts/bootstrap.sh',root/'scripts');shutil.copy(ROOT/'core/scripts/common.sh',root/'scripts');shutil.copy(ROOT/'product.env',root)
             command=['bash',str(root/'scripts/bootstrap.sh')]
-            subprocess.run(command,check=True,env={**os.environ,'NEON_OPERATIONS_PORT':'8090'})
+            subprocess.run(command,check=True,cwd=root,env={**os.environ,'NEON_OPERATIONS_PORT':'8090'})
             path=root/'private/tailscale.env';self.assertIn('TS_HOSTNAME=neon-operations',path.read_text());self.assertEqual(path.stat().st_mode&0o777,0o600)
             self.assertIn('localhost:8090',(root/'private/settings.env').read_text())
-            path.write_text('TS_HOSTNAME=custom\n');subprocess.run(command,check=True)
+            path.write_text('TS_HOSTNAME=custom\n');subprocess.run(command,check=True,cwd=root)
             self.assertEqual(path.read_text(),'TS_HOSTNAME=custom\n')
 
     def test_hardening_rejects_active_features_and_extra_routes(self):
@@ -91,7 +91,8 @@ class UpgradeTests(unittest.TestCase):
     def test_update_preserves_mode_and_stops_on_backup_failure(self):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder);scripts=root/'scripts';scripts.mkdir();private=root/'private';private.mkdir();(private/'settings.env').write_text('ORG_NAME=Example\n');log=root/'calls'
-            for name in ('update.sh','bootstrap.sh'):shutil.copy(ROOT/'scripts'/name,scripts)
+            for name in ('update.sh','bootstrap.sh','common.sh'):shutil.copy(ROOT/'core/scripts'/name,scripts)
+            shutil.copy(ROOT/'product.env',root)
             for name in ('publish','backup'):
                 helper=scripts/(name+'.sh');helper.write_text('#!/bin/bash\n' + f'echo {name} "$@" >> "$CALL_LOG"\n' + ('[[ "$1" != origin ]] || echo https://node.example.ts.net\n' if name=='publish' else '[[ "${FAIL_BACKUP:-}" != yes ]]\n'));helper.chmod(0o755)
             docker=root/'docker';docker.write_text('''#!/bin/bash
@@ -107,6 +108,6 @@ case "$*" in
 esac
 ''');docker.chmod(0o755)
             env={**os.environ,'PATH':str(root)+':'+os.environ['PATH'],'CALL_LOG':str(log)};env.pop('NEON_OPERATIONS_PORT',None)
-            subprocess.run(['bash',str(scripts/'update.sh')],env=env,check=True,capture_output=True)
+            subprocess.run(['bash',str(scripts/'update.sh')],env=env,cwd=root,check=True,capture_output=True)
             calls=log.read_text();self.assertLess(calls.index('compose build app'),calls.index('publish off'));self.assertLess(calls.index('publish off'),calls.index('backup'));self.assertLess(calls.index('backup'),calls.index('compose up -d'));self.assertLess(calls.index('cli check'),calls.index('publish on'));self.assertNotIn('down -v',calls);self.assertEqual((private/'settings.env').read_text(),'ORG_NAME=Example\n')
-            log.write_text('');failed=subprocess.run(['bash',str(scripts/'update.sh')],env={**env,'FAIL_BACKUP':'yes'},capture_output=True);self.assertNotEqual(failed.returncode,0);self.assertNotIn('compose up -d',log.read_text());self.assertNotIn('publish on',log.read_text())
+            log.write_text('');failed=subprocess.run(['bash',str(scripts/'update.sh')],env={**env,'FAIL_BACKUP':'yes'},cwd=root,capture_output=True);self.assertNotEqual(failed.returncode,0);self.assertNotIn('compose up -d',log.read_text());self.assertNotIn('publish on',log.read_text())

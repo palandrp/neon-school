@@ -4,15 +4,15 @@
 
 ```mermaid
 flowchart TD
-  B[Browser] -->|Local HTTP| W[neon_operations.web: HTTP + session + RBAC]
+  B[Browser] -->|Local HTTP| W[neon_core.web: HTTP + session + RBAC]
   B -->|Public HTTPS| T[Optional Tailscale sidecar]
   T -->|OAuth-only loopback 8081| W
-  W --> A[neon_operations.access: policy]
+  W --> A[neon_core.access: policy]
   W --> P[neon_operations.pool: validation and projections]
-  W --> I[neon_operations.import_ui: bounded file ingestion]
+  W --> I[neon_core.import_ui: bounded file ingestion]
   I --> E[neon_operations.etl: linked workbook adapter]
   E --> P
-  P --> D[neon_operations.db: transactions and audit]
+  P --> D[neon_core.db: transactions and audit]
   E --> D
   C[Trusted host CLI] --> E
   C --> D
@@ -21,28 +21,26 @@ flowchart TD
   D --> K[Private backup snapshots]
 ```
 
-One Python 3.13 process serves static HTML/CSS/JS and JSON using `ThreadingHTTPServer`. No runtime packages beyond the Python standard library; no frontend build or CDN. Docker copies only `neon_operations/` and `static/`. One application volume holds the database and snapshots. The optional Tailscale sidecar has a separate identity volume and shares the app network namespace. Public HTTPS terminates at Funnel and proxies to an OAuth-only loopback listener (8081). Application authentication is independent of Funnel.
+One Python 3.13 process serves static HTML/CSS/JS and JSON using `ThreadingHTTPServer`. No runtime packages beyond the Python standard library; no frontend build or CDN. Docker copies Core runtime/assets and the product runtime/assets. One application volume holds the database and snapshots. The optional Tailscale sidecar has a separate identity volume and shares the app network namespace. Public HTTPS terminates at Funnel and proxies to an OAuth-only loopback listener (8081). Application authentication is independent of Funnel.
 
 ## Source map
 
-| File | Responsibility / entry points |
+Shared runtime, UI, deployment, diagnostics, authorization, audit and ETL primitives are supplied by the pinned [`core/`](../core/README.md) dependency. See [Core integration](../core/docs/integration.md).
+
+| File | Responsibility |
 | --- | --- |
-| `neon_operations/db.py` | `init`, `connect`, `transaction`, `save`, `delete`, `audit`, `backup`; schema and credential primitives |
-| `neon_operations/access.py` | `ROLES`, `TABLES`, `WRITE`, `READ`, `matrix`; shared server role policy |
-| `neon_operations/pool.py` | `FIELDS`, `validate`, `monthly_end`, `schedule`, `check_attendance`, `check_payment_coverage`, `snapshot`; swimming rules |
-| `neon_operations/etl.py` | `NAMES`, `HEADERS`, `import_folder`; five-sheet batch parsing and reconciliation |
-| `neon_operations/import_ui.py` | `workbook`, `prepare`, `issue`, `verify`, `run`; upload validation and signed preview |
-| `neon_operations/web.py` | `Server`, `Handler`, `main`; routing, identity, transport limits, backup thread |
-| `neon_operations/publication.py` | Node origin, live OAuth preflight and declarative Funnel config verification |
-| `neon_operations/cli.py` | Trusted host account, import, backup, check, restore commands |
-| `neon_operations/diagnostics.py` | Operational logging, bounded opt-in request tracing, report persistence and notification state |
-| `static/diagnostics.js` | Session-local recorder controls, browser events, admin reports and notification polling |
-| `static/index.html` | Persistent root, dialog, toast mounts; script order |
-| `static/app.js` | API client, state, views, forms, navigation |
-| `static/guide.js` | Contextual help, onboarding and task recipes |
-| `static/style.css` | Theme, layout, status and responsive UI styles |
-| `scripts/` | Host operational wrappers and trusted offline XLSX export |
-| `tests/` | Synthetic domain/ETL tests, real HTTP integration and optional browser smoke |
+| `neon_operations/product.py` | Product manifest and domain schema |
+| `neon_operations/domain_access.py` | Product role scopes and matrix rows |
+| `neon_operations/domain_routes.py` | Snapshot and record policy callbacks |
+| `neon_operations/pool.py` | Domain validation, schedule and billing projections |
+| `neon_operations/etl.py` | Workbook identities, mapping and dependencies |
+| `neon_operations/diagnostic_policy.py` | Product-specific diagnostic allowlists |
+| `static/ui-config.js`, `product-guide.js`, `app.js` | Domain navigation, help and views |
+| `scripts/` | Core launchers and domain-specific import/export |
+| `compose.yaml`, `product.env` | Product identity and persistent volume names |
+| `tests/` | Domain and integrated regression tests |
+
+The old `neon_operations` runtime module paths are thin compatibility aliases to `neon_core`. Change shared code in Core, not in these aliases.
 
 ## Request and transaction lifecycle
 

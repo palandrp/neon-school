@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from decimal import Decimal
 from . import db,pool
+from neon_core.etl import import_transaction, Reconciler
 # The five linked sheets form one workbook-level contract; aliases change filenames, not column semantics.
 NAMES={'groups':('01_Группы','groups'),'students':('02_Ученики','students'),'enrollments':('03_Распределение','enrollments'),'calendar':('04_Календарь','calendar'),'payments':('05_Платежи','payments')}
 # Exact source header prefixes (including source language) used to identify the correct CSV layout.
@@ -53,46 +54,10 @@ def integer(v):
  return n
 # Validate a complete linked batch in one write transaction; preview rolls back, apply persists and records the summary.
 def import_folder(path,actor='etl',apply=False,guard=None,expected_revision=None,backup=False):
- path=Path(path);raw={k:read(path,k) for k in NAMES};summary=Counter();warnings=Counter();seen={k:set() for k in NAMES};db.init()
- with db.transaction(True) as c:
-  if guard:guard(c)
-  # Bind preview to audit high-water mark, import count and business date; check under the writer lock.
-  revision=[c.execute("SELECT coalesce(max(id),0) FROM audit").fetchone()[0],c.execute("SELECT count(*) FROM imports").fetchone()[0],db.today()]
-  if expected_revision is not None and revision!=expected_revision:raise ValueError("Workspace changed since preview. Validate the batch again.")
-  if apply and backup:db.backup()
-  # Look up the last normalized source state and stable application record ID.
-  def baseline(t,key):
-   return c.execute('SELECT record_id,source_json FROM etl_baseline WHERE entity=? AND source_key=?',(t,key)).fetchone()
-  # Resolve source identity, merge source/local fields against the baseline, validate, save and update the baseline.
-  def put(t,d,i=None,key=None):
-   previous=baseline(t,key) if key is not None else None
-   if previous:i=previous['record_id']
-   old=db.get(c,t,i) if i else None;clean=pool.validate(c,t,d,None if previous else old)
-   for k in ('source_id','source_key','position'):
-    if k in d:clean[k]=d[k]
-   source=dict(clean)
-   if key is not None:
-    if previous:
-     last=json.loads(previous['source_json'])
-     if not old:
-      if t=='exceptions' and source==last:
-       summary['exceptions_locally_deleted']+=1;return None
-      raise ValueError('Source record conflicts with a local deletion: '+t)
-     # Three-way merge: retain local-only edits, accept source-only edits, reject divergent edits to the same field.
-     merged={}
-     for field,value in source.items():
-      prior=last.get(field);local=old.get(field)
-      if local!=prior and value!=prior and local!=value:raise ValueError('Conflicting local and CSV changes: '+t+'/'+field)
-      merged[field]=local if value==prior else value
-     clean=pool.validate(c,t,merged,old)
-     if 'source_id' in merged:clean['source_id']=merged['source_id']
-    elif old:
-     if c.execute('SELECT 1 FROM etl_baseline WHERE entity=? AND record_id=?',(t,old['id'])).fetchone():raise ValueError('Source identity changed: '+t)
-     if any(old.get(k)!=v for k,v in source.items()):raise ValueError('Existing record differs from CSV; reconcile before establishing import baseline: '+t)
-   if i:clean['id']=i
-   row,changed=db.save(c,t,clean,actor);summary[t+('_changed' if changed else '_unchanged')]+=1
-   if key is not None:c.execute('INSERT INTO etl_baseline VALUES(?,?,?,?) ON CONFLICT(entity,source_key) DO UPDATE SET source_json=excluded.source_json',(t,key,row['id'],json.dumps(source,ensure_ascii=False,sort_keys=True)))
-   return row
+ path=Path(path);raw={k:read(path,k) for k in NAMES};summary=Counter();warnings=Counter();seen={k:set() for k in NAMES}
+ with import_transaction(actor,apply,guard,expected_revision,backup) as (c,revision,result):
+  merge=Reconciler(c,actor,pool.validate,summary,source_fields=('source_id','source_key','position'),merge_fields=('source_id',),preserve_deleted=('exceptions',))
+  baseline,put=merge.baseline,merge.put
   # Season identity comes from the first teaching day; build dependent maps in foreign-key order.
   cal=raw['calendar'];start=dat(cell(cal[locate(cal,'Первый учебный день:')],1));end=dat(cell(cal[locate(cal,'Последний учебный день:')],1));sid='season-'+start;initial_batch=baseline('seasons',sid) is None;put('seasons',{'name':start[:4]+'–'+end[:4],'start':start,'end':end},sid,key=sid)
   groupmap={};source_prices={};studentmap={};enrollmap={};source_groups={};source_enrollments={};source_exceptions=[]
@@ -197,7 +162,5 @@ def import_folder(path,actor='etl',apply=False,guard=None,expected_revision=None
   if oldkeys-incoming:raise ValueError('CSV payment rows removed or changed: import blocked to prevent double counting. Use the app to correct/void payments; preserve original source rows.')
   # Check domain-wide consistency before committing or rolling back the preview.
   pool.check_attendance(c);pool.check_payment_coverage(c)
-  warnings['retained_groups_missing_from_csv']=sum(r['id'] not in groupmap.values() for r in c.execute('SELECT id FROM groups WHERE season_id=?',(sid,)));warnings['retained_enrollments_missing_from_csv']=sum(r['id'] not in enrollmap.values() for r in c.execute('SELECT e.id FROM enrollments e JOIN groups g ON e.group_id=g.id WHERE g.season_id=?',(sid,)));warnings['retained_exceptions_missing_from_csv']=sum((r['date'],r['group_id']) not in seen['calendar'] for r in c.execute('SELECT date,group_id FROM exceptions WHERE season_id=?',(sid,)));warnings['retained_students_missing_from_csv']=sum(r['source_id'] not in seen['students'] for r in c.execute('SELECT source_id FROM students WHERE source_id IS NOT NULL'));snapshot=pool.snapshot(c);warnings['over_capacity_groups']=sum(g['free']<0 for g in snapshot['groups']);warnings['exceptions_outside_weekday']=sum(bool(x['group_id']) and x['date'] not in snapshot['schedules'][x['group_id']]['dates'] for x in snapshot['exceptions']);warnings['payments_without_eligible_dates']=sum(not v['dates'] for v in snapshot['payment_coverage'].values());warnings['overlapping_payment_periods']=sum(v['overlap'] for v in snapshot['payment_coverage'].values());result={'summary':dict(summary),'warnings':dict(warnings),'applied':apply,'revision':revision}
-  if apply:c.execute('INSERT INTO imports VALUES(?,?,?,?)',(db.uid(),db.now(),actor,json.dumps(result)))
-  else:c.rollback()
+  warnings['retained_groups_missing_from_csv']=sum(r['id'] not in groupmap.values() for r in c.execute('SELECT id FROM groups WHERE season_id=?',(sid,)));warnings['retained_enrollments_missing_from_csv']=sum(r['id'] not in enrollmap.values() for r in c.execute('SELECT e.id FROM enrollments e JOIN groups g ON e.group_id=g.id WHERE g.season_id=?',(sid,)));warnings['retained_exceptions_missing_from_csv']=sum((r['date'],r['group_id']) not in seen['calendar'] for r in c.execute('SELECT date,group_id FROM exceptions WHERE season_id=?',(sid,)));warnings['retained_students_missing_from_csv']=sum(r['source_id'] not in seen['students'] for r in c.execute('SELECT source_id FROM students WHERE source_id IS NOT NULL'));snapshot=pool.snapshot(c);warnings['over_capacity_groups']=sum(g['free']<0 for g in snapshot['groups']);warnings['exceptions_outside_weekday']=sum(bool(x['group_id']) and x['date'] not in snapshot['schedules'][x['group_id']]['dates'] for x in snapshot['exceptions']);warnings['payments_without_eligible_dates']=sum(not v['dates'] for v in snapshot['payment_coverage'].values());warnings['overlapping_payment_periods']=sum(v['overlap'] for v in snapshot['payment_coverage'].values());result.update(summary=dict(summary),warnings=dict(warnings),applied=apply,revision=revision)
  return result

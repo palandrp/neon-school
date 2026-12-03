@@ -1,0 +1,20 @@
+# Private input, settings, database files, credentials and generated Python caches stay outside Git.
+/private/
+/data/
+*.csv
+*.xlsx
+*.xls
+*.sqlite*
+*.db
+*.pem
+*.key
+.env
+.env.*
+__pycache__/
+.pytest_cache/
+*.pyc
+
+# Diagnostic exports and operational log files may contain private metadata.
+*.jsonl
+*.jsonl.*
+*-report-*.json

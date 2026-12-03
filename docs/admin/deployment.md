@@ -27,7 +27,7 @@ Clone the actual repository URL displayed by your Git hosting service or extract
 ```bash
 printf 'Repository clone URL: '
 read -r REPO_URL
-git clone "$REPO_URL" neon-operations
+git clone --recurse-submodules "$REPO_URL" neon-operations
 cd neon-operations
 ```
 
@@ -98,6 +98,6 @@ Merge or extract the new source into the existing checkout, retaining `private/`
 ./scripts/update.sh
 ```
 
-The script builds the app image before interrupting service, detects the previous publication mode, removes the sidecar, exports a verified database snapshot, recreates the app, checks database integrity and restores the previous publication mode. Both named volumes and the host port are retained. Sessions are revoked on restart. If publication fails, inspect logs and retry `./scripts/publish.sh on`; the existing database and node identity remain available. Schema 4 is accepted and upgraded transactionally to schema 5. The new user names are initially empty; accounts continue to display their email until edited.
+The script builds the app image before interrupting service, detects the previous publication mode, removes the sidecar, exports a verified database snapshot, recreates the app, checks database integrity and restores the previous publication mode. Both named volumes and the host port are retained. Sessions are revoked on restart. If publication fails, inspect logs and retry `./scripts/publish.sh on`; the existing database and node identity remain available. Schema 5 is retained. Schema 4 backups remain supported.
 
 If the update fails after recreation, retain the exported snapshot in `private/backups/` and inspect the application logs. Use the restore procedure in [Operations](../operations.md) for a verified backup. `docker compose down -v` deletes both persistent volumes.

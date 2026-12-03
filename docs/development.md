@@ -21,16 +21,17 @@ python -m neon_operations.web
 
 Open `http://localhost:8080`. The CLI prompts for a password of 14–1024 characters. `neon_operations.web` binds `0.0.0.0` when run directly: use only on an isolated development machine/firewall or prefer Compose for its loopback port binding. The Python entry point does not load `private/settings.env` automatically; Compose injects it. Use the same DATA_DIR for CLI and server. Do not use a real customer volume for development.
 
-For container development use a distinct Compose project name, e.g. `COMPOSE_PROJECT_NAME=neon-operations-dev ./scripts/start.sh`. If another instance occupies 8080, set `NEON_OPERATIONS_PORT` and match `LOCAL_URL` in the private env file. Keep real settings outside the checkout. No hot reload: restart after Python changes, rebuild the image for copied source changes. `docker compose down` preserves data; `down -v` destroys the selected project's volumes. Pre-release schema changes use clean disposable databases; no schema-upgrade framework is supplied.
+For container development use a distinct Compose project name, e.g. `COMPOSE_PROJECT_NAME=neon-operations-dev ./scripts/start.sh`. If another instance occupies 8080, set `NEON_OPERATIONS_PORT` and match `LOCAL_URL` in the private env file. Keep real settings outside the checkout. No hot reload: restart after Python changes, rebuild the image for copied source changes. `docker compose down` preserves data; `down -v` destroys the selected project's volumes. Use disposable test databases. Existing schema 5 installations and schema 4 backups are supported.
 
 ## Tests
 
 ```bash
 python -m unittest discover -s tests -v
-python -m compileall -q neon_operations scripts tests
+python -m compileall -q neon_operations core/neon_core scripts tests
+(cd core && python -m unittest discover -s tests -v)
 node --check static/app.js
-node --check static/guide.js
-node --check static/diagnostics.js
+node --check core/static/guide.js
+node --check core/static/diagnostics.js
 for f in scripts/*.sh; do bash -n "$f"; done
 ```
 
