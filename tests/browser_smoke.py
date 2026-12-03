@@ -89,6 +89,12 @@ def main():
                     assert page.locator('.guide-task').count()>=3
                     assert page.locator('[data-diag-action=start]').count()==1
                     assert page.locator('.nav [data-nav=diagnostics]').count()==int(role=='admin')
+                    assert page.locator('#logout + #aboutLink').count()==1
+                    assert fixtures[role]['/api/session']['product_version'] in page.locator('#aboutLink').inner_text()
+                    page.locator('#aboutLink').click();assert page.locator('h1').inner_text()=='About'
+                    assert fixtures[role]['/api/session']['core_version'] in page.locator('.about-details').inner_text()
+                    assert page.locator('#season').count()==0
+                    page.get_by_role('button',name='Back to overview').click();assert page.locator('.guide-start').is_visible()
                     check_popup(page,'global.season','focus');page.keyboard.press('Escape');assert not page.locator('.guide-popup').count()
                     navigate(page,'calendar');
                     if role=='instructor':
@@ -123,7 +129,12 @@ def main():
                 sample=dict(fixtures['admin']);sample['/api/diagnostics/notifications']={'unread':1,'latest':'a'*32};sample['/api/diagnostics/reports']={'unread':1,'latest':'a'*32,'reports':[{'id':'a'*32,'created':'2026-12-02T09:00:00+00:00','reporter':'finance@example.test','role':'finance','duration_ms':1000,'request_count':2,'error_count':1,'browser_event_count':10,'client_error_count':0,'bytes':1024,'version':'0.2.4','acknowledged':False,'truncated':False}]}
                 ctx,page,errors=boot(browser,sample);page.locator('#diagUnread').wait_for(state='visible');navigate(page,'diagnostics');assert page.get_by_text('finance@example.test').is_visible();assert page.locator('a[download]').get_attribute('href').endswith('a'*32);assert page.locator('[data-diag-action=ack]').count()==1;assert not errors,errors;ctx.close();print('PASS admin notification and report dashboard')
                 ctx,page,errors=boot(browser,fixtures['admin'],mobile=True)
-                q=check_popup(page,'global.season','tap');q.tap();assert not page.locator('.guide-popup').count();assert not errors,errors;ctx.close();print('PASS touch and small viewport')
+                q=check_popup(page,'global.season','tap');q.tap();assert not page.locator('.guide-popup').count()
+                page.locator('#aboutLink').tap();assert page.locator('h1').inner_text()=='About'
+                assert page.locator('.about-details').is_visible()
+                assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+                page.get_by_role('button',name='Back to overview').tap();assert page.locator('.guide-start').is_visible()
+                assert not errors,errors;ctx.close();print('PASS touch and small viewport')
                 # Verify compact financial display and administrator-managed account names.
                 named=dict(fixtures['admin']);named['/api/session']=dict(named['/api/session']);named['/api/session']['user']=dict(named['/api/session']['user'],display_name='Example Admin')
                 ctx,page,errors=boot(browser,named);assert 'Example Admin' in page.locator('.sidefoot').inner_text();assert '10,000֏' in page.locator('#view').inner_text()

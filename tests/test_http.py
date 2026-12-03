@@ -24,6 +24,17 @@ class HTTPTests(unittest.TestCase):
  # Return the cookie and CSRF token for a synthetic role.
  def login(self,role):
   status,_,h=self.call('/api/login',{'email':role+'@example.test','password':'synthetic-long-password'});self.assertEqual(status,200);cookie=h['Set-Cookie'].split(';')[0];status,d,_=self.call('/api/session',cookie=cookie);self.assertEqual(status,200);return cookie,d['user']['csrf']
+ def test_about_metadata(self):
+  from neon_core import __version__,API_VERSION
+  from neon_school import product
+  self.assertNotIn('product_version',self.call('/api/session')[1])
+  for role in product.ROLES:
+   cookie,_=self.login(role);data=self.call('/api/session',cookie=cookie)[1]
+   self.assertEqual(data['product_version'],product.VERSION)
+   self.assertEqual(data['core_version'],__version__)
+   self.assertEqual(data['core_api'],API_VERSION)
+   self.assertEqual(data['schema_version'],product.SCHEMA_VERSION)
+   self.assertEqual(data['product_description'],product.DESCRIPTION)
  def test_user_display_names_and_favicon(self):
   admin,ac=self.login('admin');finance,fc=self.login('finance')
   rows=self.call('/api/users',cookie=admin)[1];u=next(x for x in rows if x['role']=='finance')
