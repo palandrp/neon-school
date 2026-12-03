@@ -1,6 +1,6 @@
-# NEON // Operations
+# NEON // School
 
-A lightweight, local-first web application for internal operations management. One application container, persistent local storage, and a shared runtime powered by [NEON Core](core/README.md).
+A lightweight, local-first web application for school administration. One application container, persistent local storage, and a shared runtime powered by [NEON Core](core/README.md).
 
 ## Features
 
@@ -23,12 +23,12 @@ Requires Docker with Compose v2.24+ and Bash. Clone with `--recurse-submodules` 
 
 ```bash
 ./scripts/start.sh
-docker compose exec app python -m neon_operations.cli user you@example.com admin --local
+docker compose exec app python -m neon_school.cli user you@example.com admin --local
 ```
 
 Enter and confirm a password when prompted, then open [http://localhost:8080](http://localhost:8080).
 
-For an existing running installation, use `./scripts/update.sh` to rebuild and retain data and publication.
+For an existing running installation, use `./scripts/update.sh` to rebuild and retain data and publication. See [deployment identity](docs/admin/deployment.md#7-deployment-identity).
 
 The workspace starts empty. Organization settings and credentials belong in `private/settings.env`; private inputs and runtime data must stay out of Git.
 

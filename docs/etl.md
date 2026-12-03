@@ -1,6 +1,6 @@
 # Linked workbook integration
 
-`neon_operations/etl.py` defines the swimming workbook contract. All five input sheets belong to one logical batch, not five independent imports. Derived workbook sheets (debtors, weekday grids, parameters, lesson dates and coverage views) are not stored as separate entities. No customer files are included.
+`neon_school/etl.py` defines the swimming workbook contract. All five input sheets belong to one logical batch, not five independent imports. Derived workbook sheets (debtors, weekday grids, parameters, lesson dates and coverage views) are not stored as separate entities. No customer files are included.
 
 ## Exact input schema
 
@@ -41,7 +41,7 @@ On initial season import, legacy receipts keep cached coverage dates and explici
 2. `etl.import_folder` parses all required CSVs, initializes storage and acquires a writer transaction. Optional `guard` rechecks permissions. Revision is `[max audit ID, import count, business today]`.
 3. Preview executes the complete domain and merge path but rolls back all data, audit and baseline writes; returns counts, warnings and revision. Browser receives signed token from `import_ui.issue` (15 minutes, process-local key).
 4. Apply checks user, file fingerprint, expiry and revision under writer lock; makes online backup; executes same adapter; persists import summary. Any error rolls back the entire batch. Backup file may remain even when apply fails. Temporary source files are cleaned by context manager. Browser does not retain originals server-side.
-5. CLI `python -m neon_operations.cli import DIRECTORY [--apply]` uses the same ETL, but does not require browser token; applied CLI import creates its backup under the same writer lock as browser apply. Trusted host script transfers CSVs into container temporary storage. Offline `scripts/xlsx-to-csv.py` is a separate trusted local exporter, not the bounded browser upload parser. Recalculate and save source before either extraction.
+5. CLI `python -m neon_school.cli import DIRECTORY [--apply]` uses the same ETL, but does not require browser token; applied CLI import creates its backup under the same writer lock as browser apply. Trusted host script transfers CSVs into container temporary storage. Offline `scripts/xlsx-to-csv.py` is a separate trusted local exporter, not the bounded browser upload parser. Recalculate and save source before either extraction.
 
 ## Limits and troubleshooting
 

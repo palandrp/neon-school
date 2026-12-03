@@ -1,6 +1,6 @@
 *
-!neon_operations/
-!neon_operations/*.py
+!neon_school/
+!neon_school/*.py
 !static/
 !static/*.js
 !static/*.css

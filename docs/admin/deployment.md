@@ -27,16 +27,16 @@ Clone the actual repository URL displayed by your Git hosting service or extract
 ```bash
 printf 'Repository clone URL: '
 read -r REPO_URL
-git clone --recurse-submodules "$REPO_URL" neon-operations
-cd neon-operations
+git clone --recurse-submodules "$REPO_URL" neon-school
+cd neon-school
 ```
 
-For a ZIP, enter the extracted `neon-operations` directory instead. All remaining repository commands are run there. Select a reviewed source version; no customer data is shipped.
+For a ZIP, enter the extracted `neon-school` directory instead. All remaining repository commands are run there. Select a reviewed source version; no customer data is shipped.
 
 ## 3. Start locally
 
 ```bash
-export NEON_OPERATIONS_PORT=8080
+export NEON_PORT=8080
 ./scripts/start.sh
 docker compose ps
 curl -fsS http://127.0.0.1:8080/healthz
@@ -52,7 +52,7 @@ APP_TIMEZONE=Asia/Yerevan
 LOCAL_URL=http://localhost:8080
 ```
 
-Leave `PUBLIC_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` commented or absent for now. If using a different host port, export `NEON_OPERATIONS_PORT` in every shell running Compose or publication helpers and update `LOCAL_URL` to match. The container port is always 8080. Persist the host port in your private shell/service configuration; `private/settings.env` is a container env file, not Compose interpolation input.
+Leave `PUBLIC_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` commented or absent for now. If using a different host port, export `NEON_PORT` in every shell running Compose or publication helpers and update `LOCAL_URL` to match. The container port is always 8080. Persist the host port in your private shell/service configuration; `private/settings.env` is a container env file, not Compose interpolation input.
 
 ```bash
 chmod 700 private
@@ -69,7 +69,7 @@ Choose the administrator's real Gmail or managed Google Workspace sign-in email 
 ```bash
 printf 'Administrator Google account email: '
 read -r ADMIN_EMAIL
-docker compose exec app python -m neon_operations.cli user "$ADMIN_EMAIL" admin --local
+docker compose exec app python -m neon_school.cli user "$ADMIN_EMAIL" admin --local
 ```
 
 Enter a unique strong password (14–1024 characters) at the two hidden prompts; mismatched entries are rejected and requested again.  Open `http://localhost:8080`, sign in with that email/password and verify that **Access control**, **Help & permissions** and **Diagnostic reports** are visible. The role is `admin`. Local passwords are for local mode only.
@@ -81,7 +81,7 @@ You can create a second trusted administrator now through Access control. See [U
 In local mode, use synthetic records or an approved private workbook. Open **Data import**, upload the original XLSX (saved with current formula results) or all five input CSVs, click **Validate files**, read warnings and counts, and click **Apply verified import** only if correct. Check students, groups, enrollments, payments and the coverage calendar. The ETL is documented in [Workbook integration](../etl.md).
 
 ```bash
-docker compose exec app python -m neon_operations.cli check
+docker compose exec app python -m neon_school.cli check
 ./scripts/backup.sh
 ```
 
@@ -101,3 +101,11 @@ Merge or extract the new source into the existing checkout, retaining `private/`
 The script builds the app image before interrupting service, detects the previous publication mode, removes the sidecar, exports a verified database snapshot, recreates the app, checks database integrity and restores the previous publication mode. Both named volumes and the host port are retained. Sessions are revoked on restart. If publication fails, inspect logs and retry `./scripts/publish.sh on`; the existing database and node identity remain available. Schema 5 is retained. Schema 4 backups remain supported.
 
 If the update fails after recreation, retain the exported snapshot in `private/backups/` and inspect the application logs. Use the restore procedure in [Operations](../operations.md) for a verified backup. `docker compose down -v` deletes both persistent volumes.
+
+## 7. Deployment identity
+
+The School brand and Python package are independent of persistent deployment identity. Compose defaults to project `neon-operations`, volume keys `neon_operations_data` and `neon_operations_tailscale`, and database filename `neon-operations.sqlite3`. These identifiers remain stable across updates. The authentication cookie prefix is `neon_operations`.
+
+For an existing installation, retain `private/`, the original Compose project name (including any `COMPOSE_PROJECT_NAME` override), and both volumes. The update helper detects the runtime module in the running image before replacing it. Existing `TS_HOSTNAME`, `PUBLIC_URL`, OAuth credentials, Tailscale tags and provider redirect URI remain unchanged. New installations default to hostname `neon-school`; use `tag:neon-school` for new tagged nodes.
+
+For an isolated new installation, set `COMPOSE_PROJECT_NAME=neon-school` in the ignored root `.env` before startup. Do not change the project name of an existing installation: Compose would select different volumes.

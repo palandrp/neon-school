@@ -1,10 +1,10 @@
 # Domain and workbook adapter regression tests; use fictional records in temporary SQLite storage.
 import tempfile,unittest,datetime as dt,csv, pathlib,sqlite3
-from neon_operations import db,pool,etl
+from neon_school import db,pool,etl
 # Exercise domain validation, financial projections, import transactions, audit and backup without HTTP.
 class PoolTests(unittest.TestCase):
  def setUp(self):
-  self.tmp=tempfile.TemporaryDirectory();self.original=(db.DATA,db.DB);db.DATA=pathlib.Path(self.tmp.name)/'data';db.DB=db.DATA/'neon-operations.sqlite3';db.init()
+  self.tmp=tempfile.TemporaryDirectory();self.original=(db.DATA,db.DB);db.DATA=pathlib.Path(self.tmp.name)/'data';db.DB=db.DATA/'neon-school.sqlite3';db.init()
  def tearDown(self):db.DATA,db.DB=self.original;self.tmp.cleanup()
  def fixture(self,c):
   def put(t,d):return db.save(c,t,pool.validate(c,t,d),'test')[0]
@@ -20,7 +20,7 @@ class PoolTests(unittest.TestCase):
    self.assertEqual(c.execute("SELECT count(*) FROM audit WHERE entity='students'").fetchone()[0],2)
   path=db.backup();c=sqlite3.connect(path);self.assertEqual(c.execute('PRAGMA integrity_check').fetchone()[0],'ok');c.close()
  def test_backup_schema_and_offline_restore(self):
-  from neon_operations import cli
+  from neon_school import cli
   from unittest.mock import patch
   import sys
   with db.transaction(True) as c:

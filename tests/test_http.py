@@ -1,11 +1,11 @@
 # HTTP integration tests using temporary databases, fictional users and a loopback server.
 import tempfile,unittest,threading,json,http.client, pathlib, time, os, uuid
-from neon_operations import db,pool,web,diagnostics as diag
+from neon_school import db,pool,web,diagnostics as diag
 # Isolate each test from deployment configuration and exercise the same handler as the application.
 class HTTPTests(unittest.TestCase):
  # Provision synthetic roles, a season and linked records before starting test assertions.
  def setUp(self):
-  diag.ACTIVE.clear();self.tmp=tempfile.TemporaryDirectory();self.orig=(db.DATA,db.DB,web.HOST,web.ORIGIN,web.BASE,web.SECURE,web.OAUTH);db.DATA=pathlib.Path(self.tmp.name);db.DB=db.DATA/'neon-operations.sqlite3';db.init()
+  diag.ACTIVE.clear();self.tmp=tempfile.TemporaryDirectory();self.orig=(db.DATA,db.DB,web.HOST,web.ORIGIN,web.BASE,web.SECURE,web.OAUTH);db.DATA=pathlib.Path(self.tmp.name);db.DB=db.DATA/'neon-school.sqlite3';db.init()
   self.s=web.Server(('127.0.0.1',0),web.Handler);self.port=self.s.server_address[1];web.HOST='localhost:'+str(self.port);web.ORIGIN='http://'+web.HOST;web.BASE='';web.SECURE=False;web.OAUTH=False;web.ATTEMPTS.clear();self.thread=threading.Thread(target=self.s.serve_forever,daemon=True);self.thread.start()
   with db.transaction(True) as c:
    for role in ('admin','viewer','instructor','finance','manager'):
@@ -113,7 +113,7 @@ class HTTPTests(unittest.TestCase):
   self.assertEqual(self.call('/api/logout',{},cookie,csrf)[0],200);self.assertNotIn(ident,diag.ACTIVE)
  def test_web_import_preview_apply_and_access(self):
   import base64,csv,io
-  from neon_operations import etl
+  from neon_school import etl
   fixtures={'groups':[etl.HEADERS['groups'],['G-IMPORT','Понедельник','16:00','Level','1','10000','4','Да']], 'students':[etl.HEADERS['students'],['IMP001','Import Example','1','','','']], 'enrollments':[etl.HEADERS['enrollments'],['Import Example','G-IMPORT','2027-01-01','']], 'calendar':[['Первый учебный день:','2027-01-01'],['Последний учебный день:','2027-06-30'],etl.HEADERS['calendar']], 'payments':[etl.HEADERS['payments'],['1','2027-01-01','Import Example','G-IMPORT','1','10000','Cash','5']]}
   files=[]
   for key,rows in fixtures.items():
@@ -200,7 +200,7 @@ class HTTPTests(unittest.TestCase):
   status,html,headers=self.call('/');self.assertEqual(status,200);self.assertIn(b'/guide.js',html);self.assertLess(html.index(b'/guide.js'),html.index(b'/app.js'));self.assertIn("script-src 'self'",headers['Content-Security-Policy'])
   status,script,headers=self.call('/guide.js');self.assertEqual(status,200);self.assertIn('javascript',headers['Content-Type']);self.assertIn(b'const GUIDE=',script);self.assertNotIn(b'Synthetic Student',script)
  def test_live_permission_matrix(self):
-  from neon_operations import access
+  from neon_school import access
   self.assertEqual(self.call('/api/help')[0],401)
   for role in access.ROLES:
    cookie,csrf=self.login(role);status,h,_=self.call('/api/help',cookie=cookie);self.assertEqual(status,200);self.assertEqual(h['role'],role);self.assertEqual(h['permissions'],access.matrix()['permissions'])

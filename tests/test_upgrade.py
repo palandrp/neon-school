@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
-from neon_operations import db, publication, cli
+from neon_school import db, publication, cli
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('oauth_bootstrap', ROOT/'core/scripts/configure-oauth.py')
@@ -19,6 +19,19 @@ spec.loader.exec_module(oauth)
 
 
 class UpgradeTests(unittest.TestCase):
+    def test_renamed_product_preserves_deployment_identity(self):
+        from neon_school import product
+        self.assertEqual(product.TITLE, 'NEON // School')
+        self.assertEqual(product.SLUG, 'neon-school')
+        self.assertEqual(product.DB_FILENAME, 'neon-operations.sqlite3')
+        self.assertEqual(product.COOKIE_PREFIX, 'neon_operations')
+        self.assertEqual(product.SCHEMA_VERSION, 5)
+        config=(ROOT/'compose.yaml').read_text()
+        self.assertIn('name: neon-operations\n',config)
+        self.assertIn('neon_operations_data:/data',config)
+        self.assertIn('neon_operations_tailscale:/var/lib/tailscale',config)
+        self.assertIn('NEON_PRODUCT: neon_school.product',config)
+
     def test_schema4_upgrade_preserves_records_and_restore(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(db,'DATA',Path(folder)), patch.object(db,'DB',Path(folder)/'db.sqlite3'):
             with closing(sqlite3.connect(db.DB)) as c:
@@ -53,8 +66,8 @@ class UpgradeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder);(root/'scripts').mkdir();shutil.copy(ROOT/'core/scripts/bootstrap.sh',root/'scripts');shutil.copy(ROOT/'core/scripts/common.sh',root/'scripts');shutil.copy(ROOT/'product.env',root)
             command=['bash',str(root/'scripts/bootstrap.sh')]
-            subprocess.run(command,check=True,cwd=root,env={**os.environ,'NEON_OPERATIONS_PORT':'8090'})
-            path=root/'private/tailscale.env';self.assertIn('TS_HOSTNAME=neon-operations',path.read_text());self.assertEqual(path.stat().st_mode&0o777,0o600)
+            subprocess.run(command,check=True,cwd=root,env={**os.environ,'NEON_PORT':'8090'})
+            path=root/'private/tailscale.env';self.assertIn('TS_HOSTNAME=neon-school',path.read_text());self.assertEqual(path.stat().st_mode&0o777,0o600)
             self.assertIn('localhost:8090',(root/'private/settings.env').read_text())
             path.write_text('TS_HOSTNAME=custom\n');subprocess.run(command,check=True,cwd=root)
             self.assertEqual(path.read_text(),'TS_HOSTNAME=custom\n')
@@ -94,7 +107,7 @@ class UpgradeTests(unittest.TestCase):
             for name in ('update.sh','bootstrap.sh','common.sh'):shutil.copy(ROOT/'core/scripts'/name,scripts)
             shutil.copy(ROOT/'product.env',root)
             for name in ('publish','backup'):
-                helper=scripts/(name+'.sh');helper.write_text('#!/bin/bash\n' + f'echo {name} "$@" >> "$CALL_LOG"\n' + ('[[ "$1" != origin ]] || echo https://node.example.ts.net\n' if name=='publish' else '[[ "${FAIL_BACKUP:-}" != yes ]]\n'));helper.chmod(0o755)
+                helper=scripts/(name+'.sh');helper.write_text('#!/bin/bash\n' + f'echo {name} "$@" >> "$CALL_LOG"\n' + 'printf \"runtime=%s\\n\" \"${NEON_RUNTIME_OVERRIDE:-new}\" >> \"$CALL_LOG\"\n' + ('[[ "$1" != origin ]] || echo https://node.example.ts.net\n' if name=='publish' else '[[ "${FAIL_BACKUP:-}" != yes ]]\n'));helper.chmod(0o755)
             docker=root/'docker';docker.write_text('''#!/bin/bash
 printf '%s\\n' "$*" >> "$CALL_LOG"
 case "$*" in
@@ -102,12 +115,13 @@ case "$*" in
   'compose port app 8080') echo 127.0.0.1:8090;;
   'compose --profile publication ps --status running -q tailscale') echo sidecar-id;;
   'compose --profile publication exec -T tailscale tailscale serve status --json') echo '{}';;
+  'compose exec -T app python -c import importlib.util,'*) echo "${OLD_RUNTIME:-neon_school}";;
   'compose exec -T app python -c '*) cat >/dev/null; echo "${MODE:-public}";;
-  'compose up -d --no-deps --force-recreate --wait app') [[ "$NEON_OPERATIONS_PORT" == 8090 ]];;
+  'compose up -d --no-deps --force-recreate --wait app') [[ "$NEON_PORT" == 8090 ]];;
   *) true;;
 esac
 ''');docker.chmod(0o755)
-            env={**os.environ,'PATH':str(root)+':'+os.environ['PATH'],'CALL_LOG':str(log)};env.pop('NEON_OPERATIONS_PORT',None)
+            env={**os.environ,'PATH':str(root)+':'+os.environ['PATH'],'CALL_LOG':str(log),'OLD_RUNTIME':'neon_operations'};env.pop('NEON_PORT',None)
             subprocess.run(['bash',str(scripts/'update.sh')],env=env,cwd=root,check=True,capture_output=True)
-            calls=log.read_text();self.assertLess(calls.index('compose build app'),calls.index('publish off'));self.assertLess(calls.index('publish off'),calls.index('backup'));self.assertLess(calls.index('backup'),calls.index('compose up -d'));self.assertLess(calls.index('cli check'),calls.index('publish on'));self.assertNotIn('down -v',calls);self.assertEqual((private/'settings.env').read_text(),'ORG_NAME=Example\n')
+            calls=log.read_text();self.assertLess(calls.index('compose build app'),calls.index('publish off'));self.assertLess(calls.index('publish off'),calls.index('backup'));self.assertLess(calls.index('backup'),calls.index('compose up -d'));self.assertLess(calls.index('cli check'),calls.index('publish on'));self.assertNotIn('down -v',calls);self.assertIn('runtime=neon_operations',calls);self.assertIn('python -m neon_school.cli check',calls);self.assertIn('https://node.example.ts.net neon_operations',calls);self.assertEqual((private/'settings.env').read_text(),'ORG_NAME=Example\n')
             log.write_text('');failed=subprocess.run(['bash',str(scripts/'update.sh')],env={**env,'FAIL_BACKUP':'yes'},cwd=root,capture_output=True);self.assertNotEqual(failed.returncode,0);self.assertNotIn('compose up -d',log.read_text());self.assertNotIn('publish on',log.read_text())

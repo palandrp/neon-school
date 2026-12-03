@@ -17,4 +17,7 @@ __pycache__/
 # Diagnostic exports and operational log files may contain private metadata.
 *.jsonl
 *.jsonl.*
+neon-school-report-*.json
+
+# Reports exported before the product rename.
 neon-operations-report-*.json

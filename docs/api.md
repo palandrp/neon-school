@@ -1,6 +1,6 @@
 # HTTP API reference
 
-No external SDK or API version prefix. All paths are same-origin; requests and responses use UTF-8 JSON unless indicated. `core/neon_core/web.py` is the shared router; `neon_operations/domain_routes.py` handles domain routes. All protected routes require the configured authentication boundary.
+No external SDK or API version prefix. All paths are same-origin; requests and responses use UTF-8 JSON unless indicated. `core/neon_core/web.py` is the shared router; `neon_school/domain_routes.py` handles domain routes. All protected routes require the configured authentication boundary.
 
 ## Transport and authentication
 

@@ -1,6 +1,6 @@
 # Developer handoff
 
-NEON // Operations is a local-first school operations application. The swimming module is implemented; other modules are not yet present. This directory describes the current code and its interfaces, not development history. All examples are fictional. The root [README](../README.md) is the operator/deployment entry point. New administrators should use the step-by-step [Administrator handbook](admin/README.md).
+NEON // School is a local-first school operations application. The swimming module is implemented; other modules are not yet present. This directory describes the current code and its interfaces, not development history. All examples are fictional. The root [README](../README.md) is the operator/deployment entry point. New administrators should use the step-by-step [Administrator handbook](admin/README.md).
 
 | Document | Use it to find |
 | --- | --- |

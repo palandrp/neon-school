@@ -10,4 +10,4 @@ mode=${2:-}
 shopt -s nullglob
 files=("$folder"/*.csv)
 ((${#files[@]})) || { echo 'No CSV files found.' >&2; exit 2; }
-(cd "$folder"; names=(); for f in "${files[@]}"; do names+=("${f##*/}"); done; tar -cf - -- "${names[@]}") | docker compose exec -T app sh -c 'set -eu; umask 077; d=$(mktemp -d); trap '\''rm -rf "$d"'\'' EXIT; tar -xf - -C "$d"; python -m neon_operations.cli import "$d" "$@"' sh ${mode:+"$mode"}
+(cd "$folder"; names=(); for f in "${files[@]}"; do names+=("${f##*/}"); done; tar -cf - -- "${names[@]}") | docker compose exec -T app sh -c 'set -eu; umask 077; d=$(mktemp -d); trap '\''rm -rf "$d"'\'' EXIT; tar -xf - -C "$d"; python -m neon_school.cli import "$d" "$@"' sh ${mode:+"$mode"}

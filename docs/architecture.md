@@ -8,9 +8,9 @@ flowchart TD
   B -->|Public HTTPS| T[Optional Tailscale sidecar]
   T -->|OAuth-only loopback 8081| W
   W --> A[neon_core.access: policy]
-  W --> P[neon_operations.pool: validation and projections]
+  W --> P[neon_school.pool: validation and projections]
   W --> I[neon_core.import_ui: bounded file ingestion]
-  I --> E[neon_operations.etl: linked workbook adapter]
+  I --> E[neon_school.etl: linked workbook adapter]
   E --> P
   P --> D[neon_core.db: transactions and audit]
   E --> D
@@ -29,18 +29,18 @@ Shared runtime, UI, deployment, diagnostics, authorization, audit and ETL primit
 
 | File | Responsibility |
 | --- | --- |
-| `neon_operations/product.py` | Product manifest and domain schema |
-| `neon_operations/domain_access.py` | Product role scopes and matrix rows |
-| `neon_operations/domain_routes.py` | Snapshot and record policy callbacks |
-| `neon_operations/pool.py` | Domain validation, schedule and billing projections |
-| `neon_operations/etl.py` | Workbook identities, mapping and dependencies |
-| `neon_operations/diagnostic_policy.py` | Product-specific diagnostic allowlists |
+| `neon_school/product.py` | Product manifest and domain schema |
+| `neon_school/domain_access.py` | Product role scopes and matrix rows |
+| `neon_school/domain_routes.py` | Snapshot and record policy callbacks |
+| `neon_school/pool.py` | Domain validation, schedule and billing projections |
+| `neon_school/etl.py` | Workbook identities, mapping and dependencies |
+| `neon_school/diagnostic_policy.py` | Product-specific diagnostic allowlists |
 | `static/ui-config.js`, `product-guide.js`, `app.js` | Domain navigation, help and views |
 | `scripts/` | Core launchers and domain-specific import/export |
 | `compose.yaml`, `product.env` | Product identity and persistent volume names |
 | `tests/` | Domain and integrated regression tests |
 
-The old `neon_operations` runtime module paths are thin compatibility aliases to `neon_core`. Change shared code in Core, not in these aliases.
+The `neon_school` runtime module paths are thin compatibility aliases to `neon_core`. Change shared code in Core, not in these aliases.
 
 ## Request and transaction lifecycle
 

@@ -10,7 +10,7 @@ import threading
 import unittest
 from unittest.mock import patch
 
-from neon_operations import cli, db, publication, web
+from neon_school import cli, db, publication, web
 
 
 class PasswordTests(unittest.TestCase):
@@ -45,17 +45,17 @@ class PasswordTests(unittest.TestCase):
 
 
 class PublicationTests(unittest.TestCase):
-    origin = 'https://neon-operations.example.ts.net'
+    origin = 'https://neon-school.example.ts.net'
 
     def test_node_origin_and_funnel_config(self):
-        self.assertEqual(publication.node_origin({'BackendState':'Running','Self':{'DNSName':'neon-operations.example.ts.net.'}}), self.origin)
+        self.assertEqual(publication.node_origin({'BackendState':'Running','Self':{'DNSName':'neon-school.example.ts.net.'}}), self.origin)
         for status in ({}, {'BackendState':'NeedsLogin'}, {'BackendState':'Running','Self':{'DNSName':'example.com'}}):
             with self.assertRaises(ValueError):
                 publication.node_origin(status)
         config = publication.funnel_config(self.origin)
-        self.assertEqual(config['Web']['neon-operations.example.ts.net:443']['Handlers']['/']['Proxy'], 'http://127.0.0.1:8081')
+        self.assertEqual(config['Web']['neon-school.example.ts.net:443']['Handlers']['/']['Proxy'], 'http://127.0.0.1:8081')
         self.assertTrue(publication.verify_config(config, self.origin))
-        config['AllowFunnel']['neon-operations.example.ts.net:443'] = False
+        config['AllowFunnel']['neon-school.example.ts.net:443'] = False
         self.assertFalse(publication.verify_config(config, self.origin))
 
     def test_proxy_listener_exists_only_in_oauth_mode(self):
@@ -68,7 +68,7 @@ class PublicationTests(unittest.TestCase):
                 self.assertEqual(server.server_address, ('127.0.0.1', port))
 
     def test_preflight_checks_live_listener_and_enabled_admin(self):
-        with tempfile.TemporaryDirectory() as folder, patch.object(db, 'DATA', pathlib.Path(folder)), patch.object(db, 'DB', pathlib.Path(folder)/'test.sqlite3'), patch.dict(os.environ, {'PUBLIC_PROXY_PORT':'8081'}), patch.object(web, 'OAUTH', True), patch.object(web, 'BASE', self.origin), patch.object(web, 'HOST', 'neon-operations.example.ts.net'):
+        with tempfile.TemporaryDirectory() as folder, patch.object(db, 'DATA', pathlib.Path(folder)), patch.object(db, 'DB', pathlib.Path(folder)/'test.sqlite3'), patch.dict(os.environ, {'PUBLIC_PROXY_PORT':'8081'}), patch.object(web, 'OAUTH', True), patch.object(web, 'BASE', self.origin), patch.object(web, 'HOST', 'neon-school.example.ts.net'):
             db.init()
             with self.assertRaises(ValueError):
                 publication.preflight(self.origin)
