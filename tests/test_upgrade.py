@@ -103,14 +103,16 @@ class UpgradeTests(unittest.TestCase):
 
     def test_update_preserves_mode_and_stops_on_backup_failure(self):
         with tempfile.TemporaryDirectory() as folder:
-            root=Path(folder);scripts=root/'scripts';scripts.mkdir();private=root/'private';private.mkdir();(private/'settings.env').write_text('ORG_NAME=Example\n');log=root/'calls'
-            for name in ('update.sh','bootstrap.sh','common.sh'):shutil.copy(ROOT/'core/scripts'/name,scripts)
+            root=Path(folder);scripts=root/'scripts';scripts.mkdir();private=root/'private';private.mkdir();(private/'settings.env').write_text('ORG_NAME=Example\nLOCAL_URL=http://localhost:8090\n');log=root/'calls'
+            for name in ('update.sh','bootstrap.sh','common.sh','validate-compose.py'):shutil.copy(ROOT/'core/scripts'/name,scripts)
+            (scripts/'bootstrap.sh').chmod(0o755)
             shutil.copy(ROOT/'product.env',root)
             for name in ('publish','backup'):
                 helper=scripts/(name+'.sh');helper.write_text('#!/bin/bash\n' + f'echo {name} "$@" >> "$CALL_LOG"\n' + 'printf \"runtime=%s\\n\" \"${NEON_RUNTIME_OVERRIDE:-new}\" >> \"$CALL_LOG\"\n' + ('[[ "$1" != origin ]] || echo https://node.example.ts.net\n' if name=='publish' else '[[ "${FAIL_BACKUP:-}" != yes ]]\n'));helper.chmod(0o755)
             docker=root/'docker';docker.write_text('''#!/bin/bash
 printf '%s\\n' "$*" >> "$CALL_LOG"
 case "$*" in
+  'compose --profile publication config --format json') python3 -c 'import json,os; env={"LOCAL_URL":"http://localhost:8090","PORT":"8080","PUBLIC_PROXY_PORT":"8081","PUBLIC_URL":"https://node.example.ts.net","GOOGLE_CLIENT_ID":"fake-client","GOOGLE_CLIENT_SECRET":"fake-secret"}; env.pop("GOOGLE_CLIENT_SECRET",None) if os.environ.get("BAD_CONFIG") else None; print(json.dumps({"services":{"app":{"environment":env,"ports":[{"host_ip":"127.0.0.1","published":"8090","target":8080}]},"tailscale":{"volumes":[{"type":"bind","source":os.environ["NEON_ROOT"]+"/private/tailscale-config","target":"/config","read_only":True}]}}}))';;
   'compose ps --status running -q app') echo app-id;;
   'compose port app 8080') echo 127.0.0.1:8090;;
   'compose --profile publication ps --status running -q tailscale') echo sidecar-id;;
@@ -123,5 +125,7 @@ esac
 ''');docker.chmod(0o755)
             env={**os.environ,'PATH':str(root)+':'+os.environ['PATH'],'CALL_LOG':str(log),'OLD_RUNTIME':'neon_operations'};env.pop('NEON_PORT',None)
             subprocess.run(['bash',str(scripts/'update.sh')],env=env,cwd=root,check=True,capture_output=True)
-            calls=log.read_text();self.assertLess(calls.index('compose build app'),calls.index('publish off'));self.assertLess(calls.index('publish off'),calls.index('backup'));self.assertLess(calls.index('backup'),calls.index('compose up -d'));self.assertLess(calls.index('cli check'),calls.index('publish on'));self.assertNotIn('down -v',calls);self.assertIn('runtime=neon_operations',calls);self.assertIn('python -m neon_school.cli check',calls);self.assertIn('https://node.example.ts.net neon_operations',calls);self.assertEqual((private/'settings.env').read_text(),'ORG_NAME=Example\n')
+            calls=log.read_text();self.assertLess(calls.index('compose build app'),calls.index('publish off'));self.assertLess(calls.index('publish off'),calls.index('backup'));self.assertLess(calls.index('backup'),calls.index('compose up -d'));self.assertLess(calls.index('cli check'),calls.index('publish on'));self.assertNotIn('down -v',calls);self.assertIn('runtime=neon_operations',calls);self.assertIn('python -m neon_school.cli check',calls);self.assertIn('https://node.example.ts.net neon_operations',calls);self.assertEqual((private/'settings.env').read_text(),'ORG_NAME=Example\nLOCAL_URL=http://localhost:8090\n')
             log.write_text('');failed=subprocess.run(['bash',str(scripts/'update.sh')],env={**env,'FAIL_BACKUP':'yes'},cwd=root,capture_output=True);self.assertNotEqual(failed.returncode,0);self.assertNotIn('compose up -d',log.read_text());self.assertNotIn('publish on',log.read_text())
+
+            log.write_text('');failed=subprocess.run(['bash',str(scripts/'update.sh')],env={**env,'BAD_CONFIG':'yes'},cwd=root,capture_output=True);self.assertNotEqual(failed.returncode,0);self.assertIn(b'GOOGLE_CLIENT_SECRET missing',failed.stderr);self.assertNotIn('compose build',log.read_text());self.assertNotIn('publish off',log.read_text())

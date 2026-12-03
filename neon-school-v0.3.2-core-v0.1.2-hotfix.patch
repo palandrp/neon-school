@@ -1,0 +1,592 @@
+diff --git a/core/deploy/compose.yaml b/core/deploy/compose.yaml
+index 74589c4..2f5bc70 100644
+--- a/core/deploy/compose.yaml
++++ b/core/deploy/compose.yaml
+@@ -7,8 +7,8 @@ services:
+       args:
+         PRODUCT_PACKAGE: ${NEON_PRODUCT_PACKAGE:-product}
+     env_file:
+-      - path: ./private/settings.env
+-        required: false
++      - path: ${NEON_ROOT:-${PWD}}/private/settings.env
++        required: true
+     environment:
+       DATA_DIR: /data
+       PORT: '8080'
+@@ -44,8 +44,8 @@ services:
+       app:
+         condition: service_healthy
+     env_file:
+-      - path: ./private/tailscale.env
+-        required: false
++      - path: ${NEON_ROOT:-${PWD}}/private/tailscale.env
++        required: true
+     environment:
+       TS_STATE_DIR: /var/lib/tailscale
+       TS_AUTH_ONCE: 'true'
+@@ -57,7 +57,7 @@ services:
+       TS_SOCKS5_SERVER: ''
+     volumes:
+       - tailscale_state:/var/lib/tailscale
+-      - ./private/tailscale-config:/config:ro
++      - ${NEON_ROOT:-${PWD}}/private/tailscale-config:/config:ro
+     security_opt: [no-new-privileges:true]
+     restart: unless-stopped
+     logging:
+diff --git a/core/docs/admin/deployment.md b/core/docs/admin/deployment.md
+index 9529788..3ccea29 100644
+--- a/core/docs/admin/deployment.md
++++ b/core/docs/admin/deployment.md
+@@ -1,6 +1,6 @@
+ # Deploy and bootstrap
+ 
+-Requirements: Git, Bash, Docker Engine/Desktop with Compose v2.24+, curl, browser. Linux host or Linux VM (WSL2 with Docker Desktop integration is supported). The host must remain powered, awake and connected for remote access. Install Docker using the [official instructions](https://docs.docker.com/engine/install/).
++Requirements: Git, Bash, Python 3, Docker Engine/Desktop with Compose v2.24+, curl, browser. Linux host or Linux VM (WSL2 with Docker Desktop integration is supported). The host must remain powered, awake and connected for remote access. Install Docker using the [official instructions](https://docs.docker.com/engine/install/).
+ 
+ ## Start
+ 
+@@ -22,7 +22,7 @@ APP_TIMEZONE=UTC
+ LOCAL_URL=http://localhost:8080
+ ```
+ 
+-If using another port, set `NEON_PORT` in the host environment and match `LOCAL_URL`. Restart with `./scripts/start.sh` after changing settings. Local mode binds the host port to loopback. Use an SSH local tunnel for remote host administration.
++For the first start, `NEON_PORT` sets the initial port. After bootstrap, lifecycle scripts derive the host port from the literal `LOCAL_URL` in `private/settings.env`. Restart with `./scripts/start.sh` after changing settings. For direct Compose commands, run from the product root or export `NEON_ROOT` as its absolute path. Export the matching `NEON_PORT` before creating containers. Local mode binds the host port to loopback. Use an SSH local tunnel for remote host administration.
+ 
+ ## First account
+ 
+diff --git a/core/docs/admin/publication.md b/core/docs/admin/publication.md
+index ac56b49..4dd273b 100644
+--- a/core/docs/admin/publication.md
++++ b/core/docs/admin/publication.md
+@@ -85,7 +85,7 @@ Public mode disables local-password login and opens the loopback-only OAuth list
+ | `./scripts/publish.sh status` | Display current route |
+ | `./scripts/update.sh` | Rebuild application, back up database, preserve volumes, restore previous publication mode |
+ 
+-`start.sh` clears publication before rebuilding. Use `update.sh` for source upgrades on a running installation. For configuration changes, run `start.sh` then `publish.sh on`; for a hostname change, update the Google redirect URI as well. For secret rotation, verify the new client secret before revoking the previous one. To return to local mode, stop publication, remove the three OAuth settings and run `start.sh`. Local access requires a local password (see [Accounts](accounts.md)).
++`start.sh` clears publication before rebuilding. Use `update.sh` for source upgrades on a running installation. Publication reuses a running app without recreating it. For configuration changes, run `start.sh` then `publish.sh on`; for a hostname change, update the Google redirect URI as well. For secret rotation, verify the new client secret before revoking the previous one. To return to local mode, stop publication, remove the three OAuth settings and run `start.sh`. Local access requires a local password (see [Accounts](accounts.md)).
+ 
+ Inspect `docker compose --profile publication logs --tail=100 tailscale` for enrollment or Funnel failures. Verify the actual node name, approval, DNS, HTTPS and policy. For other failures see [Acceptance](acceptance.md).
+ 
+diff --git a/core/docs/integration.md b/core/docs/integration.md
+index 6e80e58..93cf36d 100644
+--- a/core/docs/integration.md
++++ b/core/docs/integration.md
+@@ -65,6 +65,6 @@ Common globals: `api`, `esc`, `attr`, `fmt`, `table`, `kpi`, `badge`, `empty`, `
+ 
+ ## Deployment
+ 
+-Use the shared Dockerfile and Compose services under `core/deploy/`. Extend `app` and `tailscale` in the product's Compose file; declare its persistent volumes and manifest environment. All paths in the shared fragment are relative to the product root. Existing installations must retain their Compose project name, logical volume keys, database filename and cookie prefix. See [deployment](admin/deployment.md).
++Use the shared Dockerfile and Compose services under `core/deploy/`. Extend `app` and `tailscale` in the product's Compose file; declare its persistent volumes and manifest environment. Lifecycle wrappers export the absolute product root as `NEON_ROOT`. The shared Compose fragment uses it for required private env files and the Tailscale configuration bind mount; direct Compose commands default to the current working directory. Existing installations must retain their Compose project name, logical volume keys, database filename and cookie prefix. See [deployment](admin/deployment.md).
+ 
+ When renaming a product package, set `NEON_PREVIOUS_RUNTIME_MODULE` in `product.env` to its previous import name. The update helper detects the installed package for pre-update backup and publication inspection; the new package is used after recreation.
+diff --git a/core/docs/operations.md b/core/docs/operations.md
+index f2891c6..41eaf64 100644
+--- a/core/docs/operations.md
++++ b/core/docs/operations.md
+@@ -9,10 +9,11 @@
+ | `PUBLIC_URL` | Exact public HTTPS origin; enables OAuth-only mode |
+ | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google Web application client credentials |
+ | `PORT`, `PUBLIC_PROXY_PORT` | Runtime HTTP and OAuth-only proxy listener ports |
+-| `NEON_PORT` | Host loopback port (default 8080) |
++| `NEON_ROOT` | Absolute product checkout path; exported by lifecycle wrappers |
++| `NEON_PORT` | Initial host loopback port (default 8080); lifecycle scripts derive it from `LOCAL_URL` after bootstrap |
+ 
+ Core uses a single Python process, SQLite WAL, one application volume, and an optional Tailscale sidecar with separate persistent state. Private configuration, imports, backups and node credentials are deployment-owned. The app container runs as UID 10001 with read-only root filesystem, dropped Linux capabilities, and no new privileges. Tailscale userspace mode does not require TUN or NET_ADMIN.
+ 
+-Core scripts are invoked via product-root wrappers. `product.env` provides `NEON_SLUG`, `NEON_TITLE`, `NEON_TIMEZONE`, `NEON_RUNTIME_MODULE`; tenant settings live in `private/settings.env`. Preserve volume keys and Compose project identity when updating. `scripts/update.sh` builds first, detects publication mode, stops Funnel, exports a verified backup, recreates the app without removing volumes, checks the database and restores the prior publication mode. A failed update requires operator inspection; automatic image rollback is not implemented.
++Core scripts are invoked via product-root wrappers. `product.env` provides `NEON_SLUG`, `NEON_TITLE`, `NEON_TIMEZONE`, `NEON_RUNTIME_MODULE`; tenant settings live in `private/settings.env`. Preserve volume keys and Compose project identity when updating. `scripts/update.sh` validates resolved Compose settings and publication mode before building, stops Funnel, exports a verified backup, recreates the app without removing volumes, checks the database and restores the prior publication mode. A failed update requires operator inspection; automatic image rollback is not implemented.
+ 
+ SQLite snapshots include all product and Core tables. Logs outside SQLite are not included in database snapshots. A local host administrator with volume access can read all persisted data. Store external backups on independently protected storage. See [administrator handbook](admin/README.md) for startup, publication, accounts, recovery and acceptance.
+diff --git a/core/neon_core/__init__.py b/core/neon_core/__init__.py
+index ba890f4..f8d68c2 100644
+--- a/core/neon_core/__init__.py
++++ b/core/neon_core/__init__.py
+@@ -1,3 +1,3 @@
+ """NEON Core shared application runtime."""
+-__version__="0.1.1"
++__version__="0.1.2"
+ API_VERSION=1
+diff --git a/core/neon_core/publication.py b/core/neon_core/publication.py
+index 6722c33..b61dcff 100644
+--- a/core/neon_core/publication.py
++++ b/core/neon_core/publication.py
+@@ -25,8 +25,12 @@ def node_origin(status):
+ def preflight(origin):
+     """Check configured origin, an enabled administrator and the live OAuth listener."""
+     from . import db, web
+-    if not web.OAUTH or web.BASE != origin or os.getenv('PUBLIC_PROXY_PORT') != '8081':
+-        raise ValueError('Configure PUBLIC_URL to the exact node origin and Google OAuth credentials, then recreate the app.')
++    if not web.OAUTH:
++        raise ValueError('App container is not in OAuth mode; check PUBLIC_URL and Google credentials, then recreate app.')
++    if web.BASE != origin:
++        raise ValueError(f'PUBLIC_URL does not match the enrolled node origin ({origin}). Check the existing Tailscale identity before changing OAuth settings.')
++    if os.getenv('PUBLIC_PROXY_PORT') != '8081':
++        raise ValueError('App container PUBLIC_PROXY_PORT must be 8081.')
+     with db.transaction() as c:
+         if not c.execute("SELECT 1 FROM users WHERE role='admin' AND enabled=1 LIMIT 1").fetchone():
+             raise ValueError('Provision an enabled administrator before publication.')
+diff --git a/core/scripts/common.sh b/core/scripts/common.sh
+index 0b81b51..cfdae02 100644
+--- a/core/scripts/common.sh
++++ b/core/scripts/common.sh
+@@ -1,10 +1,50 @@
+ #!/usr/bin/env bash
+ # Called from a consumer checkout or the standalone Core checkout.
+-NEON_ROOT=${NEON_ROOT:-$(pwd)}
+-cd "$NEON_ROOT"
++cd "${NEON_ROOT:-$(pwd)}"
++export NEON_ROOT="$(pwd -P)"
++NEON_CORE_SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+ if [[ -f product.env ]]; then source ./product.env; fi
+ : "${NEON_SLUG:=neon-core}" "${NEON_TITLE:=NEON // Core}" "${NEON_TIMEZONE:=UTC}" "${NEON_RUNTIME_MODULE:=neon_core}"
+ NEON_RUNTIME_MODULE=${NEON_RUNTIME_OVERRIDE:-$NEON_RUNTIME_MODULE}
+ export NEON_SLUG NEON_TITLE NEON_TIMEZONE NEON_RUNTIME_MODULE
+-# Retain the original Operations port variable for installed deployments.
+-export NEON_PORT=${NEON_PORT:-${NEON_OPERATIONS_PORT:-8080}}
++# LOCAL_URL owns the published host port after bootstrap. Read only this key;
++# settings.env is Compose data, not executable shell source.
++resolve_host_port() {
++  local line value='' found=0 port
++  local assignment='^[[:space:]]*(export[[:space:]]+)?LOCAL_URL[[:space:]]*=[[:space:]]*(.*)$'
++  local origin='^http://(localhost|127\.0\.0\.1|\[::1\])(:([0-9]{1,5}))?/?$'
++  if [[ -f private/settings.env ]]; then
++    while IFS= read -r line || [[ -n "$line" ]]; do
++      line=${line%$'\r'}
++      if [[ "$line" =~ $assignment ]]; then
++        found=$((found+1)); value=${BASH_REMATCH[2]}
++      fi
++    done < private/settings.env
++    if (( found != 1 )); then
++      echo 'Set exactly one LOCAL_URL in private/settings.env.' >&2; return 1
++    fi
++    # Accept literal quoted or unquoted URLs and optional trailing comments.
++    local double='^"([^"]*)"[[:space:]]*(#.*)?$' single="^'([^']*)'[[:space:]]*(#.*)?$" bare='^([^[:space:]#]+)[[:space:]]*(#.*)?$'
++    if [[ "$value" =~ $double || "$value" =~ $single || "$value" =~ $bare ]]; then
++      value=${BASH_REMATCH[1]}
++    else
++      echo 'LOCAL_URL must be a literal loopback HTTP origin.' >&2; return 1
++    fi
++    if [[ "$value" =~ $origin ]]; then port=${BASH_REMATCH[3]:-80}; else
++      echo 'LOCAL_URL must be a literal loopback HTTP origin.' >&2; return 1
++    fi
++  else
++    port=${NEON_PORT:-${NEON_OPERATIONS_PORT:-8080}}
++  fi
++  if ! [[ "$port" =~ ^[1-9][0-9]{0,4}$ ]] || (( port > 65535 )); then
++    echo 'Invalid local port; expected 1–65535 without leading zeros.' >&2; return 1
++  fi
++  export NEON_PORT="$port" NEON_OPERATIONS_PORT="$port"
++}
++resolve_host_port || exit 1
++
++# Compose resolves env files and mounts before any container is changed.
++validate_compose() {
++  docker compose --profile publication config --format json |
++    python3 "$NEON_CORE_SCRIPTS/validate-compose.py" "$@"
++}
+diff --git a/core/scripts/publish.sh b/core/scripts/publish.sh
+index 6823822..c492b13 100755
+--- a/core/scripts/publish.sh
++++ b/core/scripts/publish.sh
+@@ -34,11 +34,19 @@ harden() {
+ }
+ initialize() {
+   stop_publication || return 1
+-  if [[ ! -f private/tailscale.env ]]; then
+-    printf 'TS_HOSTNAME=%s\n# TS_AUTHKEY=\n' "$NEON_SLUG" > private/tailscale.env || return 1
++  # Publication must not replace a running application container. A stopped
++  # deployment can be recreated using the configured host port.
++  local running binding
++  running=$(docker compose ps --status running -q app) || return 1
++  if [[ -n "$running" ]]; then
++    binding=$(docker compose port app 8080) || return 1
++    [[ "$binding" == "127.0.0.1:$NEON_PORT" ]] || { echo "LOCAL_URL port $NEON_PORT differs from app binding $binding; reconcile before publishing." >&2; return 1; }
++    docker compose up -d --no-recreate --wait app >&2 || return 1
++  else
++    docker compose up -d --wait app >&2 || return 1
+   fi
+-  chmod 600 private/tailscale.env || return 1
+-  docker compose up -d --wait app >&2 || return 1
++  binding=$(docker compose port app 8080) || return 1
++  [[ "$binding" == "127.0.0.1:$NEON_PORT" ]] || { echo 'Unexpected app binding; publication stopped.' >&2; return 1; }
+   "${compose[@]}" up -d --no-deps tailscale >&2 || return 1
+   local origin
+   for ((i=0; i<60; i++)); do
+@@ -51,10 +59,14 @@ initialize() {
+ }
+ case "${1:-}" in
+   init)
++    ./scripts/bootstrap.sh
++    validate_compose
+     # Enrollment only: an empty Serve config never enables public access.
+     if ! initialize; then failed_publication; exit 1; fi
+     ;;
+   on)
++    ./scripts/bootstrap.sh
++    validate_compose --oauth
+     # Start from an unpublished state. Any failure after enrollment shuts it down.
+     trap failed_publication EXIT
+     origin=$(initialize)
+diff --git a/core/scripts/start.sh b/core/scripts/start.sh
+index b242591..cc21e7f 100755
+--- a/core/scripts/start.sh
++++ b/core/scripts/start.sh
+@@ -3,6 +3,7 @@
+ set -euo pipefail
+ source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+ ./scripts/bootstrap.sh
++validate_compose
+ # Recreating app invalidates a shared network namespace. Leave publication off
+ # until the operator explicitly reapplies the verified OAuth/Funnel configuration.
+ ./scripts/publish.sh off
+diff --git a/core/scripts/update.sh b/core/scripts/update.sh
+index b4e934a..d36f409 100755
+--- a/core/scripts/update.sh
++++ b/core/scripts/update.sh
+@@ -4,9 +4,11 @@ set -euo pipefail
+ source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+ compose=(docker compose --profile publication)
+ # Resolve the existing deployment before building or touching publication.
++[[ -f private/settings.env ]] || { echo 'Missing existing private/settings.env.' >&2; exit 1; }
++./scripts/bootstrap.sh
++validate_compose
+ app=$(docker compose ps --status running -q app)
+ [[ -n "$app" ]] || { echo 'Start the existing deployment before updating.' >&2; exit 1; }
+-[[ -f private/settings.env ]] || { echo 'Missing existing private/settings.env.' >&2; exit 1; }
+ # The installed image can have a different Python package after a product rename.
+ # Resolve its CLI before building; post-recreation checks use the new package.
+ running_module=$(docker compose exec -T app python -c 'import importlib.util,sys; print(next((m for m in sys.argv[1:] if m and importlib.util.find_spec(m)), ""))' "$NEON_RUNTIME_MODULE" "${NEON_PREVIOUS_RUNTIME_MODULE:-}")
+@@ -14,9 +16,7 @@ running_module=$(docker compose exec -T app python -c 'import importlib.util,sys
+ binding=$(docker compose port app 8080)
+ [[ "$binding" =~ ^127\.0\.0\.1:([0-9]+)$ ]] || { echo 'Unexpected host binding; inspect Compose.' >&2; exit 1; }
+ port=${BASH_REMATCH[1]}
+-[[ ${NEON_REQUESTED_PORT:-$port} == "$port" ]] || { echo 'Host port differs from running deployment.' >&2; exit 1; }
+-export NEON_PORT="$port" NEON_OPERATIONS_PORT="$port"
+-./scripts/bootstrap.sh
++[[ "$NEON_PORT" == "$port" ]] || { echo "LOCAL_URL port $NEON_PORT differs from running deployment port $port; reconcile before updating." >&2; exit 1; }
+ # Capture whether the old sidecar actually has the expected public route.
+ mode=local
+ if [[ -n $("${compose[@]}" ps --status running -q tailscale) ]]; then
+@@ -25,6 +25,7 @@ if [[ -n $("${compose[@]}" ps --status running -q tailscale) ]]; then
+   mode=$(printf '%s' "$route" | docker compose exec -T app python -c 'import json,sys; from importlib import import_module; funnel_config=import_module(sys.argv[2]+".publication").funnel_config; d=json.load(sys.stdin) or {}; expected=funnel_config(sys.argv[1]); print("public" if all(d.get(k)==v for k,v in expected.items()) and all(not v for k,v in d.items() if k not in expected) else "enrolled" if not any(d.values()) else "unexpected")' "$origin" "$running_module")
+   [[ "$mode" != unexpected ]] || { echo 'Unexpected Tailscale routes; inspect before updating.' >&2; exit 1; }
+ fi
++if [[ "$mode" == public ]]; then validate_compose --oauth --origin "$origin"; fi
+ # Build while the old service remains available. Back up using the old running image.
+ docker compose build app
+ ./scripts/publish.sh off
+diff --git a/core/scripts/validate-compose.py b/core/scripts/validate-compose.py
+new file mode 100644
+index 0000000..9c2ea17
+--- /dev/null
++++ b/core/scripts/validate-compose.py
+@@ -0,0 +1,63 @@
++"""Validate resolved Compose configuration without displaying environment values."""
++import argparse
++import json
++import os
++from pathlib import Path
++import sys
++from urllib.parse import urlsplit
++
++
++def check(config, root, port, oauth=False, origin=None):
++    services = config['services']
++    app, sidecar = services['app'], services['tailscale']
++    env = app['environment']
++    local = urlsplit(env.get('LOCAL_URL') or '')
++    if (local.scheme != 'http' or local.hostname not in ('localhost', '127.0.0.1', '::1')
++            or (local.port if local.port is not None else 80) != port
++            or local.path not in ('', '/') or local.query or local.fragment or local.username or local.password):
++        raise ValueError('LOCAL_URL missing or inconsistent with the configured host port.')
++    ports = app.get('ports', [])
++    if len(ports) != 1 or not any(p.get('host_ip') == '127.0.0.1' and str(p.get('published')) == str(port)
++                                  and str(p.get('target')) == '8080' and p.get('protocol', 'tcp') == 'tcp' for p in ports):
++        raise ValueError('App port binding does not match LOCAL_URL.')
++    if str(env.get('PORT')) != '8080' or str(env.get('PUBLIC_PROXY_PORT')) != '8081':
++        raise ValueError('Unexpected application listener ports.')
++    mount = [v for v in sidecar.get('volumes', []) if v.get('target') == '/config']
++    if (len(mount) != 1 or mount[0].get('type') != 'bind' or not mount[0].get('read_only')
++            or not Path(mount[0].get('source', '')).is_absolute()
++            or Path(mount[0]['source']).resolve() != (root / 'private/tailscale-config').resolve()):
++        raise ValueError('Tailscale configuration mount does not point to the product private directory.')
++    public = (env.get('PUBLIC_URL') or '').rstrip('/')
++    if oauth or public:
++        for key in ('PUBLIC_URL', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'):
++            if not env.get(key):
++                raise ValueError(f'{key} missing from resolved app environment.')
++        parsed = urlsplit(public)
++        if (parsed.scheme != 'https' or not parsed.hostname or parsed.path or parsed.query or parsed.fragment
++                or parsed.username or parsed.password):
++            raise ValueError('PUBLIC_URL must be an HTTPS origin.')
++        if origin and public != origin:
++            raise ValueError('PUBLIC_URL does not match the enrolled Tailscale origin.')
++
++
++def main():
++    parser = argparse.ArgumentParser()
++    parser.add_argument('--oauth', action='store_true')
++    parser.add_argument('--origin')
++    args = parser.parse_args()
++    try:
++        check(json.load(sys.stdin), Path(os.environ['NEON_ROOT']), int(os.environ['NEON_PORT']), args.oauth, args.origin)
++    except (KeyError, TypeError, AttributeError, json.JSONDecodeError):
++        raise SystemExit('Compose preflight failed: incomplete or invalid resolved configuration.') from None
++    except ValueError as exc:
++        # urllib's error strings may include configuration values; report only our own fixed messages.
++        message = str(exc)
++        if not message.startswith(('LOCAL_URL ', 'App port ', 'Unexpected application ', 'Tailscale configuration ',
++                                   'PUBLIC_URL ', 'GOOGLE_CLIENT_ID ', 'GOOGLE_CLIENT_SECRET ')):
++            message = 'Invalid configuration value.'
++        raise SystemExit('Compose preflight failed: ' + message) from None
++    print('Compose preflight OK.')
++
++
++if __name__ == '__main__':
++    main()
+diff --git a/core/tests/test_compose_config.py b/core/tests/test_compose_config.py
+new file mode 100644
+index 0000000..815db33
+--- /dev/null
++++ b/core/tests/test_compose_config.py
+@@ -0,0 +1,75 @@
++"""Validate Compose output, with a real Compose parser when available."""
++import copy
++import importlib.util
++import json
++import os
++from pathlib import Path
++import shutil
++import subprocess
++import tempfile
++import unittest
++
++CORE = Path(__file__).resolve().parents[1]
++spec = importlib.util.spec_from_file_location('compose_validator', CORE / 'scripts/validate-compose.py')
++validator = importlib.util.module_from_spec(spec)
++spec.loader.exec_module(validator)
++
++
++class ComposeConfigTests(unittest.TestCase):
++    def setUp(self):
++        tmp = tempfile.TemporaryDirectory(prefix='neon product ')
++        self.addCleanup(tmp.cleanup)
++        self.root = Path(tmp.name)
++        self.origin = 'https://node.example.ts.net'
++        self.config = {'services': {
++            'app': {'environment': {'LOCAL_URL': 'http://localhost:8888', 'PORT': '8080',
++                                    'PUBLIC_PROXY_PORT': '8081', 'PUBLIC_URL': self.origin,
++                                    'GOOGLE_CLIENT_ID': 'synthetic-id', 'GOOGLE_CLIENT_SECRET': 'synthetic-secret'},
++                    'ports': [{'host_ip': '127.0.0.1', 'published': '8888', 'target': 8080}]},
++            'tailscale': {'volumes': [{'type': 'bind', 'source': str(self.root / 'private/tailscale-config'),
++                                       'target': '/config', 'read_only': True}]}}}
++
++    def test_valid_config_and_local_mode(self):
++        validator.check(self.config, self.root, 8888, True, self.origin)
++        for k in ('PUBLIC_URL', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'):
++            del self.config['services']['app']['environment'][k]
++        validator.check(self.config, self.root, 8888)
++        with self.assertRaisesRegex(ValueError, 'PUBLIC_URL missing'):
++            validator.check(self.config, self.root, 8888, True)
++
++    def test_reject_wrong_path_port_or_credentials(self):
++        for key in ('LOCAL_URL', 'PUBLIC_URL', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'):
++            cfg = copy.deepcopy(self.config)
++            del cfg['services']['app']['environment'][key]
++            with self.subTest(key=key), self.assertRaisesRegex(ValueError, key):
++                validator.check(cfg, self.root, 8888, True, self.origin)
++        cfg = copy.deepcopy(self.config)
++        cfg['services']['tailscale']['volumes'][0]['source'] = str(self.root / 'core/deploy/private/tailscale-config')
++        with self.assertRaisesRegex(ValueError, 'configuration mount'):
++            validator.check(cfg, self.root, 8888)
++        cfg = copy.deepcopy(self.config)
++        cfg['services']['app']['ports'][0]['published'] = '8080'
++        with self.assertRaisesRegex(ValueError, 'port binding'):
++            validator.check(cfg, self.root, 8888)
++        with self.assertRaisesRegex(ValueError, 'enrolled Tailscale origin'):
++            validator.check(self.config, self.root, 8888, True, 'https://other.example.ts.net')
++
++    def test_real_compose_extends(self):
++        if not shutil.which('docker') or subprocess.run(['docker', 'compose', 'version'], capture_output=True).returncode:
++            self.skipTest('Docker Compose unavailable')
++        (self.root / 'core/deploy').mkdir(parents=True)
++        shutil.copy(CORE / 'deploy/compose.yaml', self.root / 'core/deploy')
++        shutil.copy(CORE / 'examples/workspace/compose.yaml', self.root)
++        private = self.root / 'private'
++        (private / 'tailscale-config').mkdir(parents=True)
++        (private / 'settings.env').write_text('LOCAL_URL=http://localhost:8888\nPUBLIC_URL='+self.origin+'\nGOOGLE_CLIENT_ID=synthetic-id\nGOOGLE_CLIENT_SECRET=synthetic-secret\n')
++        (private / 'tailscale.env').write_text('TS_HOSTNAME=synthetic-node\n')
++        env = {**os.environ, 'NEON_ROOT': str(self.root), 'NEON_PORT': '8888'}
++        command = ['docker', 'compose', '--profile', 'publication', 'config', '--format', 'json']
++        result = subprocess.run(command, cwd=self.root, env=env, check=True, capture_output=True, text=True)
++        config = json.loads(result.stdout)
++        validator.check(config, self.root, 8888, True, self.origin)
++        self.assertEqual(config['services']['tailscale']['environment']['TS_HOSTNAME'], 'synthetic-node')
++        (private / 'settings.env').unlink()
++        result = subprocess.run(command, cwd=self.root, env=env, capture_output=True)
++        self.assertNotEqual(result.returncode, 0)
+diff --git a/core/tests/test_deployment_port.py b/core/tests/test_deployment_port.py
+new file mode 100644
+index 0000000..32660cc
+--- /dev/null
++++ b/core/tests/test_deployment_port.py
+@@ -0,0 +1,88 @@
++"""Host lifecycle regression tests; Docker commands are simulated."""
++import os
++from pathlib import Path
++import shutil
++import subprocess
++import tempfile
++import unittest
++
++SCRIPTS = Path(__file__).resolve().parents[1] / 'scripts'
++
++
++class DeploymentPortTests(unittest.TestCase):
++    def setUp(self):
++        tmp = tempfile.TemporaryDirectory()
++        self.addCleanup(tmp.cleanup)
++        self.root = Path(tmp.name)
++        self.scripts = self.root / 'scripts'
++        self.scripts.mkdir()
++        for name in ('common.sh', 'bootstrap.sh', 'publish.sh', 'update.sh', 'validate-compose.py'):
++            shutil.copy(SCRIPTS / name, self.scripts)
++        for helper in ('bootstrap.sh', 'publish.sh', 'update.sh'):
++            (self.scripts / helper).chmod(0o755)
++        self.private = self.root / 'private'
++        self.private.mkdir()
++        self.settings = self.private / 'settings.env'
++        self.env = {k: v for k, v in os.environ.items()
++                    if k not in ('NEON_ROOT', 'NEON_PORT', 'NEON_OPERATIONS_PORT')}
++        self.env['NEON_ROOT'] = str(self.root)
++
++    def run_shell(self, *args, **env):
++        return subprocess.run(['bash', *args], cwd=self.root,
++                              env={**self.env, **env}, text=True,
++                              capture_output=True, timeout=5)
++
++    def port(self, **env):
++        return self.run_shell('-c', 'set -eu; source scripts/common.sh; printf "%s" "$NEON_PORT"', **env)
++
++    def test_port_saved_across_independent_shells(self):
++        self.assertEqual(self.port(NEON_OPERATIONS_PORT='8888').stdout, '8888')
++        self.assertEqual(self.run_shell('scripts/bootstrap.sh', NEON_PORT='8888').returncode, 0)
++        self.assertEqual(self.port().stdout, '8888')
++        self.assertEqual(self.port(NEON_PORT='8080').stdout, '8888')
++        self.assertIn('LOCAL_URL=http://localhost:8888', self.settings.read_text())
++
++    def test_literal_origin_formats_and_untrusted_values(self):
++        for value in ('http://localhost:8888', '"http://127.0.0.1:8888" # note',
++                      "'http://localhost:8888/'", 'http://localhost:8888   '):
++            self.settings.write_text(f'ORG_NAME=Example Organization\nLOCAL_URL={value}\nGOOGLE_CLIENT_SECRET=$(touch injected)\n')
++            result = self.port()
++            self.assertEqual((result.returncode, result.stdout), (0, '8888'), result.stderr)
++        self.assertFalse((self.root / 'injected').exists())
++        for value in ('http://localhost:65536', 'http://localhost:0', 'http://remote.example:8888',
++                      'https://localhost:8888', '$(touch injected)', 'http://localhost:8888/path'):
++            self.settings.write_text(f'LOCAL_URL={value}\n')
++            self.assertNotEqual(self.port().returncode, 0, value)
++        self.settings.write_text('LOCAL_URL=http://localhost:8080\nLOCAL_URL=http://localhost:8888\n')
++        self.assertNotEqual(self.port().returncode, 0)
++        self.assertFalse((self.root / 'injected').exists())
++
++    def test_publication_does_not_recreate_running_app(self):
++        self.settings.write_text('LOCAL_URL=http://localhost:8888\n')
++        docker = self.root / 'docker'
++        docker.write_text('''#!/bin/bash
++printf '%s port=%s\\n' "$*" "$NEON_PORT" >> "$CALL_LOG"
++case "$*" in
++  'compose --profile publication config --format json') python3 -c 'import json,os; print(json.dumps({"services":{"app":{"environment":{"LOCAL_URL":"http://localhost:8888","PORT":"8080","PUBLIC_PROXY_PORT":"8081"},"ports":[{"host_ip":"127.0.0.1","published":"8888","target":8080}]},"tailscale":{"volumes":[{"type":"bind","source":os.environ["NEON_ROOT"]+"/private/tailscale-config","target":"/config","read_only":True}]}}}))';;
++  'compose ps --status running -q app') echo app-id;;
++  'compose port app 8080') echo "127.0.0.1:${BINDING:-8888}";;
++  'compose --profile publication exec -T tailscale tailscale status --json') echo '{}';;
++  'compose --profile publication exec -T tailscale tailscale serve status --json') echo '{}';;
++  'compose --profile publication exec -T tailscale tailscale debug prefs') echo '{}';;
++  'compose exec -T app python -m neon_core.publication origin') cat >/dev/null; echo https://node.example.ts.net;;
++  'compose exec -T app python -m neon_core.publication empty'|'compose exec -T app python -m neon_core.publication prefs') cat >/dev/null;;
++  *) true;;
++esac
++''')
++        docker.chmod(0o755)
++        log = self.root / 'calls'
++        env = {'PATH': str(self.root) + ':' + self.env['PATH'], 'CALL_LOG': str(log)}
++        result = self.run_shell('scripts/publish.sh', 'init', **env)
++        self.assertEqual(result.returncode, 0, result.stderr)
++        self.assertIn('compose up -d --no-recreate --wait app port=8888', log.read_text())
++        self.assertNotIn('compose up -d --wait app', log.read_text())
++        log.write_text('')
++        result = self.run_shell('scripts/publish.sh', 'init', **env, BINDING='8080')
++        self.assertNotEqual(result.returncode, 0)
++        self.assertIn('differs from app binding', result.stderr)
++        self.assertNotIn('compose up -d', log.read_text())
+diff --git a/docs/admin/deployment.md b/docs/admin/deployment.md
+index 9b54964..d00323c 100644
+--- a/docs/admin/deployment.md
++++ b/docs/admin/deployment.md
+@@ -52,7 +52,7 @@ APP_TIMEZONE=Asia/Yerevan
+ LOCAL_URL=http://localhost:8080
+ ```
+ 
+-Leave `PUBLIC_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` commented or absent for now. If using a different host port, export `NEON_PORT` in every shell running Compose or publication helpers and update `LOCAL_URL` to match. The container port is always 8080. Persist the host port in your private shell/service configuration; `private/settings.env` is a container env file, not Compose interpolation input.
++Leave `PUBLIC_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` commented or absent for now. For the first start, `NEON_PORT` sets the initial port. After bootstrap, lifecycle scripts derive the host port from `LOCAL_URL`. Use a literal loopback HTTP origin. The container port remains 8080. For direct Compose commands, run from the product root or export its absolute path as `NEON_ROOT`. Export the matching `NEON_PORT` before creating containers.
+ 
+ ```bash
+ chmod 700 private
+diff --git a/docs/development.md b/docs/development.md
+index 7eab9a9..dd0d901 100644
+--- a/docs/development.md
++++ b/docs/development.md
+@@ -21,7 +21,7 @@ python -m neon_school.web
+ 
+ Open `http://localhost:8080`. The CLI prompts for a password of 14–1024 characters. `neon_school.web` binds `0.0.0.0` when run directly: use only on an isolated development machine/firewall or prefer Compose for its loopback port binding. The Python entry point does not load `private/settings.env` automatically; Compose injects it. Use the same DATA_DIR for CLI and server. Do not use a real customer volume for development.
+ 
+-For container development use a distinct Compose project name, e.g. `COMPOSE_PROJECT_NAME=neon-school-dev ./scripts/start.sh`. If another instance occupies 8080, set `NEON_PORT` and match `LOCAL_URL` in the private env file. Keep real settings outside the checkout. No hot reload: restart after Python changes, rebuild the image for copied source changes. `docker compose down` preserves data; `down -v` destroys the selected project's volumes. Use disposable test databases. Existing schema 5 installations and schema 4 backups are supported.
++For container development use a distinct Compose project name, e.g. `COMPOSE_PROJECT_NAME=neon-school-dev ./scripts/start.sh`. Set `NEON_PORT` before first bootstrap or change `LOCAL_URL` in private settings for an existing installation. Keep real settings outside the checkout. No hot reload: restart after Python changes, rebuild the image for copied source changes. `docker compose down` preserves data; `down -v` destroys the selected project's volumes. Use disposable test databases. Existing schema 5 installations and schema 4 backups are supported.
+ 
+ ## Tests
+ 
+diff --git a/neon_school/product.py b/neon_school/product.py
+index f26ff6b..7c41614 100644
+--- a/neon_school/product.py
++++ b/neon_school/product.py
+@@ -2,7 +2,7 @@
+ from . import domain_access as policy, diagnostic_policy as diagnostics
+ SLUG='neon-school'
+ TITLE='NEON // School'
+-VERSION='0.3.1'
++VERSION='0.3.2'
+ # Persistent identity retained for installed systems.
+ COOKIE_PREFIX='neon_operations'
+ DB_FILENAME='neon-operations.sqlite3'
+diff --git a/tests/test_upgrade.py b/tests/test_upgrade.py
+index 7f39793..cbb0066 100644
+--- a/tests/test_upgrade.py
++++ b/tests/test_upgrade.py
+@@ -103,14 +103,16 @@ class UpgradeTests(unittest.TestCase):
+ 
+     def test_update_preserves_mode_and_stops_on_backup_failure(self):
+         with tempfile.TemporaryDirectory() as folder:
+-            root=Path(folder);scripts=root/'scripts';scripts.mkdir();private=root/'private';private.mkdir();(private/'settings.env').write_text('ORG_NAME=Example\n');log=root/'calls'
+-            for name in ('update.sh','bootstrap.sh','common.sh'):shutil.copy(ROOT/'core/scripts'/name,scripts)
++            root=Path(folder);scripts=root/'scripts';scripts.mkdir();private=root/'private';private.mkdir();(private/'settings.env').write_text('ORG_NAME=Example\nLOCAL_URL=http://localhost:8090\n');log=root/'calls'
++            for name in ('update.sh','bootstrap.sh','common.sh','validate-compose.py'):shutil.copy(ROOT/'core/scripts'/name,scripts)
++            (scripts/'bootstrap.sh').chmod(0o755)
+             shutil.copy(ROOT/'product.env',root)
+             for name in ('publish','backup'):
+                 helper=scripts/(name+'.sh');helper.write_text('#!/bin/bash\n' + f'echo {name} "$@" >> "$CALL_LOG"\n' + 'printf \"runtime=%s\\n\" \"${NEON_RUNTIME_OVERRIDE:-new}\" >> \"$CALL_LOG\"\n' + ('[[ "$1" != origin ]] || echo https://node.example.ts.net\n' if name=='publish' else '[[ "${FAIL_BACKUP:-}" != yes ]]\n'));helper.chmod(0o755)
+             docker=root/'docker';docker.write_text('''#!/bin/bash
+ printf '%s\\n' "$*" >> "$CALL_LOG"
+ case "$*" in
++  'compose --profile publication config --format json') python3 -c 'import json,os; env={"LOCAL_URL":"http://localhost:8090","PORT":"8080","PUBLIC_PROXY_PORT":"8081","PUBLIC_URL":"https://node.example.ts.net","GOOGLE_CLIENT_ID":"fake-client","GOOGLE_CLIENT_SECRET":"fake-secret"}; env.pop("GOOGLE_CLIENT_SECRET",None) if os.environ.get("BAD_CONFIG") else None; print(json.dumps({"services":{"app":{"environment":env,"ports":[{"host_ip":"127.0.0.1","published":"8090","target":8080}]},"tailscale":{"volumes":[{"type":"bind","source":os.environ["NEON_ROOT"]+"/private/tailscale-config","target":"/config","read_only":True}]}}}))';;
+   'compose ps --status running -q app') echo app-id;;
+   'compose port app 8080') echo 127.0.0.1:8090;;
+   'compose --profile publication ps --status running -q tailscale') echo sidecar-id;;
+@@ -123,5 +125,7 @@ esac
+ ''');docker.chmod(0o755)
+             env={**os.environ,'PATH':str(root)+':'+os.environ['PATH'],'CALL_LOG':str(log),'OLD_RUNTIME':'neon_operations'};env.pop('NEON_PORT',None)
+             subprocess.run(['bash',str(scripts/'update.sh')],env=env,cwd=root,check=True,capture_output=True)
+-            calls=log.read_text();self.assertLess(calls.index('compose build app'),calls.index('publish off'));self.assertLess(calls.index('publish off'),calls.index('backup'));self.assertLess(calls.index('backup'),calls.index('compose up -d'));self.assertLess(calls.index('cli check'),calls.index('publish on'));self.assertNotIn('down -v',calls);self.assertIn('runtime=neon_operations',calls);self.assertIn('python -m neon_school.cli check',calls);self.assertIn('https://node.example.ts.net neon_operations',calls);self.assertEqual((private/'settings.env').read_text(),'ORG_NAME=Example\n')
++            calls=log.read_text();self.assertLess(calls.index('compose build app'),calls.index('publish off'));self.assertLess(calls.index('publish off'),calls.index('backup'));self.assertLess(calls.index('backup'),calls.index('compose up -d'));self.assertLess(calls.index('cli check'),calls.index('publish on'));self.assertNotIn('down -v',calls);self.assertIn('runtime=neon_operations',calls);self.assertIn('python -m neon_school.cli check',calls);self.assertIn('https://node.example.ts.net neon_operations',calls);self.assertEqual((private/'settings.env').read_text(),'ORG_NAME=Example\nLOCAL_URL=http://localhost:8090\n')
+             log.write_text('');failed=subprocess.run(['bash',str(scripts/'update.sh')],env={**env,'FAIL_BACKUP':'yes'},cwd=root,capture_output=True);self.assertNotEqual(failed.returncode,0);self.assertNotIn('compose up -d',log.read_text());self.assertNotIn('publish on',log.read_text())
++
++            log.write_text('');failed=subprocess.run(['bash',str(scripts/'update.sh')],env={**env,'BAD_CONFIG':'yes'},cwd=root,capture_output=True);self.assertNotEqual(failed.returncode,0);self.assertIn(b'GOOGLE_CLIENT_SECRET missing',failed.stderr);self.assertNotIn('compose build',log.read_text());self.assertNotIn('publish off',log.read_text())

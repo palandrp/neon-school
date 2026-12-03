@@ -1,4 +1,4 @@
 [submodule "core"]
 	path = core
-	url = ../neon-core.git
+	url = git@github.com:palandrp/neon-core.git
 	branch = main

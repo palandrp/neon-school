@@ -52,7 +52,7 @@ APP_TIMEZONE=Asia/Yerevan
 LOCAL_URL=http://localhost:8080
 ```
 
-Leave `PUBLIC_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` commented or absent for now. If using a different host port, export `NEON_PORT` in every shell running Compose or publication helpers and update `LOCAL_URL` to match. The container port is always 8080. Persist the host port in your private shell/service configuration; `private/settings.env` is a container env file, not Compose interpolation input.
+Leave `PUBLIC_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` commented or absent for now. For the first start, `NEON_PORT` sets the initial port. After bootstrap, lifecycle scripts derive the host port from `LOCAL_URL`. Use a literal loopback HTTP origin. The container port remains 8080. For direct Compose commands, run from the product root or export its absolute path as `NEON_ROOT`. Export the matching `NEON_PORT` before creating containers.
 
 ```bash
 chmod 700 private

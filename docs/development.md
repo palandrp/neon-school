@@ -21,7 +21,7 @@ python -m neon_school.web
 
 Open `http://localhost:8080`. The CLI prompts for a password of 14–1024 characters. `neon_school.web` binds `0.0.0.0` when run directly: use only on an isolated development machine/firewall or prefer Compose for its loopback port binding. The Python entry point does not load `private/settings.env` automatically; Compose injects it. Use the same DATA_DIR for CLI and server. Do not use a real customer volume for development.
 
-For container development use a distinct Compose project name, e.g. `COMPOSE_PROJECT_NAME=neon-school-dev ./scripts/start.sh`. If another instance occupies 8080, set `NEON_PORT` and match `LOCAL_URL` in the private env file. Keep real settings outside the checkout. No hot reload: restart after Python changes, rebuild the image for copied source changes. `docker compose down` preserves data; `down -v` destroys the selected project's volumes. Use disposable test databases. Existing schema 5 installations and schema 4 backups are supported.
+For container development use a distinct Compose project name, e.g. `COMPOSE_PROJECT_NAME=neon-school-dev ./scripts/start.sh`. Set `NEON_PORT` before first bootstrap or change `LOCAL_URL` in private settings for an existing installation. Keep real settings outside the checkout. No hot reload: restart after Python changes, rebuild the image for copied source changes. `docker compose down` preserves data; `down -v` destroys the selected project's volumes. Use disposable test databases. Existing schema 5 installations and schema 4 backups are supported.
 
 ## Tests
 

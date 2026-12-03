@@ -2,7 +2,7 @@
 from . import domain_access as policy, diagnostic_policy as diagnostics
 SLUG='neon-school'
 TITLE='NEON // School'
-VERSION='0.3.1'
+VERSION='0.3.2'
 # Persistent identity retained for installed systems.
 COOKIE_PREFIX='neon_operations'
 DB_FILENAME='neon-operations.sqlite3'
