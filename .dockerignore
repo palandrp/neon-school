@@ -1,10 +1,13 @@
-# Allowlist image build inputs; documentation, tests and private data are not sent as application content.
 *
 !neon_operations/
 !neon_operations/*.py
 !static/
-!static/*.html
 !static/*.js
 !static/*.css
-!static/*.svg
-!Dockerfile
+!core/
+!core/neon_core/
+!core/neon_core/*.py
+!core/static/
+!core/static/*
+!core/deploy/
+!core/deploy/Dockerfile
